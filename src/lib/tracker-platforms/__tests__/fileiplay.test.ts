@@ -225,7 +225,9 @@ describe("FileiplayAdapter", () => {
     vi.stubGlobal("fetch", fetchMock)
     // The session cache is process-wide, so one test's good login would
     // otherwise satisfy the next test's login attempt.
-    ;(globalThis as { __trackerLoginSessions?: Map<string, string> }).__trackerLoginSessions?.clear()
+    ;(
+      globalThis as { __trackerLoginSessions?: Map<string, string> }
+    ).__trackerLoginSessions?.clear()
   })
 
   it("logs in with the CSRF token, discovers the profile and reads it", async () => {
@@ -268,9 +270,7 @@ describe("FileiplayAdapter", () => {
           setCookies: ["fileiplay_session=anon; Path=/"],
         })
       )
-      .mockResolvedValueOnce(
-        response({ status: 302, location: "https://fileiplay.org/login" })
-      )
+      .mockResolvedValueOnce(response({ status: 302, location: "https://fileiplay.org/login" }))
 
     await expect(
       new FileiplayAdapter().fetchStats("https://fileiplay.org", CREDS, "/profile")
@@ -297,11 +297,25 @@ describe("FileiplayAdapter", () => {
     expect(ok.every((call) => call.error === null)).toBe(true)
 
     fetchMock.mockReset()
-    ;(globalThis as { __trackerLoginSessions?: Map<string, string> }).__trackerLoginSessions?.clear()
+    ;(
+      globalThis as { __trackerLoginSessions?: Map<string, string> }
+    ).__trackerLoginSessions?.clear()
     fetchMock.mockResolvedValueOnce(response({ status: 401, body: "denied" }))
     const bad = await new FileiplayAdapter().fetchRaw("https://fileiplay.org", CREDS, "/profile")
     expect(bad[0].label).toBe("Login")
     expect(bad[0].data).toBeNull()
     expect(bad[0].error).toMatch(/no login form/)
+  })
+})
+
+describe("parseProfileHref with an id segment", () => {
+  it("accepts a profile link of the form /profile/<id>/<name>", () => {
+    const html = `<html><body><a href="/profile/12345/SampleUser">SampleUser</a></body></html>`
+    expect(parseProfileHref(html, "SampleUser")).toBe("/profile/12345/SampleUser")
+  })
+
+  it("still accepts the plain /profile/<name> form", () => {
+    const html = `<html><body><a href="/profile/SampleUser">SampleUser</a></body></html>`
+    expect(parseProfileHref(html, "SampleUser")).toBe("/profile/SampleUser")
   })
 })

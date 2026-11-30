@@ -253,11 +253,11 @@ export function parseProfileHref(html: string, username: string): string {
     } catch {
       continue
     }
-    const match = path.match(/^\/profile\/([^/?#]+)\/?$/)
+    const match = path.match(/^\/profile\/([^/?#]+)(?:\/([^/?#]+))?\/?$/)
     if (!match) continue
-    const slug = decodeURIComponent(match[1]).toLowerCase()
+    const slug = decodeURIComponent(match[2] ?? match[1]).toLowerCase()
     if (["edit", "settings", "delete", "notifications", "preferences"].includes(slug)) continue
-    const hrefValue = `/profile/${match[1]}`
+    const hrefValue = match[2] ? `/profile/${match[1]}/${match[2]}` : `/profile/${match[1]}`
     // Prefer the signed-in member's own link; a sidebar can carry another
     // member's profile link first.
     if (slug === wanted || normalizeWhitespace(link.textContent).toLowerCase().includes(wanted)) {
