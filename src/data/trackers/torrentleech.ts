@@ -120,6 +120,8 @@ export const torrentleech: TrackerRegistryEntry = {
     // least 1:1, or seed it for your class's minimum time. Hence `any`.
     // Freeleech is not exempt from either.
     minimumRatio: 1.0,
+    // Account floor from TL's ratio warning: below 0.40 gets a 5-day ban warning.
+    requiredAccountRatio: 0.4,
     // 10 days, the Registered-class requirement and the longest on the site.
     // The member's class is not knowable from the registry, and over-seeding
     // is the safe direction to be wrong in.
