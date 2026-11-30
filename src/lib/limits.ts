@@ -74,6 +74,7 @@ const LARGE_TOKEN_PLATFORMS: ReadonlySet<string> = new Set([
   "v3x",
   "fileiplay",
   "hdspace",
+  "torrenttrader",
 ])
 
 export function maxTokenLengthFor(platform: string | null | undefined): number {

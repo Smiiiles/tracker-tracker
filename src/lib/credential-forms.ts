@@ -13,12 +13,7 @@ import { validateCookieHeader } from "@/lib/tracker-credentials/cookie-header"
 import { validateHeaderToken } from "@/lib/tracker-credentials/header-token"
 
 export type CredentialKind =
-  | "token"
-  | "token-username"
-  | "cookies"
-  | "cookies-username"
-  | "uid-pass"
-  | "login"
+  "token" | "token-username" | "cookies" | "cookies-username" | "uid-pass" | "login"
 
 /**
  * A label may depend on the tracker's display name. The AvistaZ network is one
@@ -558,6 +553,25 @@ export const CREDENTIAL_FORMS = {
       },
     },
   },
+  torrenttrader: {
+    kind: "cookies",
+    example: "uid=123; pass=abc123",
+    extraCookieNames: ["uid", "pass", "PHPSESSID"],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "TorrentTrader has no stats API. Copy the full Cookie header (uid and pass) from any logged-in request.",
+        placeholder: "uid=123; pass=abc123",
+        rows: 3,
+      },
+    },
+    sheet: {
+      secret: { label: "Browser Cookies" },
+    },
+  },
+  milkie: tokenForm("Your Milkie API key (Settings > API)"),
 } satisfies Record<PlatformType, CredentialForm>
 
 /**
@@ -742,4 +756,3 @@ export function buildCredentialBlob(
     }
   }
 }
-

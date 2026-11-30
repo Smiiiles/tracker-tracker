@@ -61,7 +61,7 @@ describe("credentialFormFor", () => {
     expect(credentialFormFor({ platform: "gazelle" }).hidesJoinDate).toBe(false)
   })
 
-  it("hides the Join Date field for exactly avistaz, carpt, czteam, digitalcore, fileiplay, filelist, ggn, hdspace, iptorrents, luminance, portugas, retrotoon, teamhd, and v3x", () => {
+  it("hides the Join Date field for exactly avistaz, carpt, czteam, digitalcore, fileiplay, filelist, ggn, hdspace, iptorrents, luminance, portugas, retrotoon, teamhd, torrenttrader, and v3x", () => {
     const hidden = VALID_PLATFORM_TYPES.filter((p) => CREDENTIAL_FORMS[p].hidesJoinDate)
     expect([...hidden].sort()).toEqual(
       [
@@ -80,6 +80,7 @@ describe("credentialFormFor", () => {
         "teamhd",
         "v3x",
         "luminance",
+        "torrenttrader",
       ].sort()
     )
   })
@@ -223,9 +224,9 @@ describe("validateCredentialValues empty fields", () => {
     expect(validateCredentialValues(CREDENTIAL_FORMS.animebytes, values())).toBe(
       "Username is required"
     )
-    expect(
-      validateCredentialValues(CREDENTIAL_FORMS.animebytes, values({ username: "bob" }))
-    ).toBe("API token is required")
+    expect(validateCredentialValues(CREDENTIAL_FORMS.animebytes, values({ username: "bob" }))).toBe(
+      "API token is required"
+    )
   })
 
   it("accepts a Luminance pasted session in place of the password, but needs sid", () => {
@@ -240,7 +241,7 @@ describe("validateCredentialValues empty fields", () => {
         CREDENTIAL_FORMS.luminance,
         values({ username: "bob", cookies: "cid=def" })
       )
-    ).toBe("Cookie string has no sid cookie. Copy the entire value after \"Cookie:\" in DevTools.")
+    ).toBe('Cookie string has no sid cookie. Copy the entire value after "Cookie:" in DevTools.')
   })
 
   it("accepts a complete set", () => {

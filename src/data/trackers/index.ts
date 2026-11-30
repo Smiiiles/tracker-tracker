@@ -26,6 +26,7 @@ export * from "./darkpeers"
 export * from "./digitalcore"
 export * from "./dreadvault"
 export * from "./empornium"
+export * from "./executeorder66"
 export * from "./exoticaz"
 export * from "./fearnopeer"
 export * from "./fileiplay"
@@ -36,11 +37,13 @@ export * from "./hawkeuno"
 export * from "./hdbits"
 export * from "./hdspace"
 export * from "./hdtorrents"
+export * from "./ilovetorzz"
 export * from "./infinityhd"
 export * from "./iptorrents"
 export * from "./latteam"
 export * from "./lst"
 export * from "./luminarr"
+export * from "./milkie"
 export * from "./morethantv"
 export * from "./mteam"
 export * from "./myanonamouse"
@@ -75,6 +78,7 @@ export * from "./uploadcx"
 export * from "./v3x"
 export * from "./yuscene"
 export * from "./zenith"
+export * from "./zerodayfiles"
 
 import { pier720 } from "./720pier"
 import { abtorrents } from "./abtorrents"
@@ -100,6 +104,7 @@ import { darkpeers } from "./darkpeers"
 import { digitalcore } from "./digitalcore"
 import { dreadvault } from "./dreadvault"
 import { empornium } from "./empornium"
+import { executeorder66 } from "./executeorder66"
 import { exoticaz } from "./exoticaz"
 import { fearnopeer } from "./fearnopeer"
 import { fileiplay } from "./fileiplay"
@@ -110,11 +115,13 @@ import { hawkeuno } from "./hawkeuno"
 import { hdbits } from "./hdbits"
 import { hdspace } from "./hdspace"
 import { hdtorrents } from "./hdtorrents"
+import { ilovetorzz } from "./ilovetorzz"
 import { infinityhd } from "./infinityhd"
 import { iptorrents } from "./iptorrents"
 import { latteam } from "./latteam"
 import { lst } from "./lst"
 import { luminarr } from "./luminarr"
+import { milkie } from "./milkie"
 import { morethantv } from "./morethantv"
 import { mteam } from "./mteam"
 import { myanonamouse } from "./myanonamouse"
@@ -149,6 +156,7 @@ import { uploadcx } from "./uploadcx"
 import { v3x } from "./v3x"
 import { yuscene } from "./yuscene"
 import { zenith } from "./zenith"
+import { zerodayfiles } from "./zerodayfiles"
 
 export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   pier720,
@@ -224,4 +232,8 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   v3x,
   yuscene,
   zenith,
+  milkie,
+  executeorder66,
+  ilovetorzz,
+  zerodayfiles,
 ]

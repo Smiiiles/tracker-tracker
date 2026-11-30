@@ -24,12 +24,14 @@ import { HdspaceAdapter } from "./adapters/hdspace"
 import { IptorrentsAdapter } from "./adapters/iptorrents"
 import { LuminanceAdapter } from "./adapters/luminance"
 import { MamAdapter } from "./adapters/mam"
+import { MilkieAdapter } from "./adapters/milkie"
 import { MteamAdapter } from "./adapters/mteam"
 import { NebulanceAdapter } from "./adapters/nebulance"
 import { PortugasAdapter } from "./adapters/portugas"
 import { RetrotoonAdapter } from "./adapters/retrotoon"
 import { TeamhdAdapter } from "./adapters/teamhd"
 import { TorrentleechAdapter } from "./adapters/torrentleech"
+import { TorrentTraderAdapter } from "./adapters/torrenttrader"
 import { Tr4kerAdapter } from "./adapters/tr4ker"
 import { Unit3dAdapter } from "./adapters/unit3d"
 import { V3xAdapter } from "./adapters/v3x"
@@ -57,6 +59,8 @@ const adapters: Record<string, TrackerAdapter> = {
   nebulance: new NebulanceAdapter(),
   portugas: new PortugasAdapter(),
   retrotoon: new RetrotoonAdapter(),
+  torrenttrader: new TorrentTraderAdapter(),
+  milkie: new MilkieAdapter(),
   teamhd: new TeamhdAdapter(),
   torrentleech: new TorrentleechAdapter(),
   tr4ker: new Tr4kerAdapter(),
