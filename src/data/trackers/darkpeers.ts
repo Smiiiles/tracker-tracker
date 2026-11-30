@@ -2,6 +2,8 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const TiB = 1024 ** 4
+
 export const darkpeers: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "darkpeers",
@@ -29,6 +31,15 @@ export const darkpeers: TrackerRegistryEntry = {
   statusPageUrl: "",
 
   // ── Community ───────────────────────────────────────────────────────
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: "https://darkpeers.org/stats/groups/requirements",
+    title: "DarkPeers group requirements",
+    accessedAt: "2026-11-20",
+    sourceLastModified: null,
+    verification: "published",
+    note: "Thresholds from the registry class list. Classes update daily at midnight. TB is read as TiB. One month is 30 days.",
+  },
   userClasses: [
     { name: "Validating", requirements: "New account, no privileges", outsideLadder: "below" },
     { name: "User", requirements: "Ratio ≥ 0.8. 10 download slots" },
@@ -36,45 +47,132 @@ export const darkpeers: TrackerRegistryEntry = {
       name: "PowerUser",
       requirements:
         "Upload ≥ 1 TiB, ratio ≥ 0.8, age ≥ 1 month. 15 download slots, can upload and invite",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-power-u", metric: "uploadedBytes", comparison: "gte", requiredValue: 1 * TiB, scope: "account", unitReading: "conservative", label: "At least 1 TiB uploaded" },
+          { kind: "numeric", id: "dp-power-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-power-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 30, scope: "account", label: "At least 30 days registered" },
+        ],
+      },
     },
     {
       name: "Seeder",
       requirements:
         "Ratio ≥ 0.8, age ≥ 1 month, avg seedtime ≥ 1 month, seed size ≥ 3 TiB. 15 download slots",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-seeder-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-seeder-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 30, scope: "account", label: "At least 30 days registered" },
+          { kind: "numeric", id: "dp-seeder-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 2592000, scope: "account", label: "Average seed time at least 30 days" },
+          { kind: "numeric", id: "dp-seeder-ss", metric: "seedSizeBytes", comparison: "gte", requiredValue: 3 * TiB, scope: "account", unitReading: "conservative", label: "At least 3 TiB seeding" },
+        ],
+      },
     },
     {
       name: "SuperUser",
       requirements: "Upload ≥ 5 TiB, ratio ≥ 0.8, age ≥ 2 months, 5+ uploads. 20 download slots",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-super-u", metric: "uploadedBytes", comparison: "gte", requiredValue: 5 * TiB, scope: "account", unitReading: "conservative", label: "At least 5 TiB uploaded" },
+          { kind: "numeric", id: "dp-super-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-super-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 60, scope: "account", label: "At least 60 days registered" },
+          { kind: "numeric", id: "dp-super-n", metric: "uploads", comparison: "gte", requiredValue: 5, scope: "account", label: "At least 5 uploads" },
+        ],
+      },
     },
     {
       name: "Collector",
       requirements:
         "Ratio ≥ 0.8, age ≥ 2 months, avg seedtime ≥ 2 months, seed size ≥ 8 TiB. 20 download slots",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-collector-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-collector-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 60, scope: "account", label: "At least 60 days registered" },
+          { kind: "numeric", id: "dp-collector-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 5184000, scope: "account", label: "Average seed time at least 60 days" },
+          { kind: "numeric", id: "dp-collector-ss", metric: "seedSizeBytes", comparison: "gte", requiredValue: 8 * TiB, scope: "account", unitReading: "conservative", label: "At least 8 TiB seeding" },
+        ],
+      },
     },
     {
       name: "ExtremeUser",
       requirements:
         "Upload ≥ 20 TiB, ratio ≥ 0.8, age ≥ 4 months, avg seedtime ≥ 2 months, 15+ uploads. 40 download slots, torrent moderation bypass, invite forum",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-extreme-u", metric: "uploadedBytes", comparison: "gte", requiredValue: 20 * TiB, scope: "account", unitReading: "conservative", label: "At least 20 TiB uploaded" },
+          { kind: "numeric", id: "dp-extreme-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-extreme-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 120, scope: "account", label: "At least 120 days registered" },
+          { kind: "numeric", id: "dp-extreme-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 5184000, scope: "account", label: "Average seed time at least 60 days" },
+          { kind: "numeric", id: "dp-extreme-n", metric: "uploads", comparison: "gte", requiredValue: 15, scope: "account", label: "At least 15 uploads" },
+        ],
+      },
     },
     {
       name: "Hoarder",
       requirements:
         "Ratio ≥ 0.8, age ≥ 4 months, avg seedtime ≥ 3 months, seed size ≥ 16 TiB. 40 download slots, torrent moderation bypass, invite forum",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-hoarder-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-hoarder-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 120, scope: "account", label: "At least 120 days registered" },
+          { kind: "numeric", id: "dp-hoarder-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 7776000, scope: "account", label: "Average seed time at least 90 days" },
+          { kind: "numeric", id: "dp-hoarder-ss", metric: "seedSizeBytes", comparison: "gte", requiredValue: 16 * TiB, scope: "account", unitReading: "conservative", label: "At least 16 TiB seeding" },
+        ],
+      },
     },
     {
       name: "InsaneUser",
       requirements:
         "Upload ≥ 60 TiB, ratio ≥ 0.8, age ≥ 8 months, avg seedtime ≥ 3 months, seed size ≥ 25 TiB, 25+ uploads. 50 download slots, immune to HnR warnings",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-insane-u", metric: "uploadedBytes", comparison: "gte", requiredValue: 60 * TiB, scope: "account", unitReading: "conservative", label: "At least 60 TiB uploaded" },
+          { kind: "numeric", id: "dp-insane-r", metric: "accountRatio", comparison: "gte", requiredValue: 0.8, scope: "account", label: "Ratio at least 0.8" },
+          { kind: "numeric", id: "dp-insane-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 240, scope: "account", label: "At least 240 days registered" },
+          { kind: "numeric", id: "dp-insane-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 7776000, scope: "account", label: "Average seed time at least 90 days" },
+          { kind: "numeric", id: "dp-insane-ss", metric: "seedSizeBytes", comparison: "gte", requiredValue: 25 * TiB, scope: "account", unitReading: "conservative", label: "At least 25 TiB seeding" },
+          { kind: "numeric", id: "dp-insane-n", metric: "uploads", comparison: "gte", requiredValue: 25, scope: "account", label: "At least 25 uploads" },
+        ],
+      },
     },
     {
       name: "Veteran",
       requirements:
         "Upload ≥ 120 TiB, ratio ≥ 1.0, age ≥ 1 year, avg seedtime ≥ 4 months, seed size ≥ 40 TiB, 50+ uploads. Unlimited download slots, freeleech",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-veteran-u", metric: "uploadedBytes", comparison: "gte", requiredValue: 120 * TiB, scope: "account", unitReading: "conservative", label: "At least 120 TiB uploaded" },
+          { kind: "numeric", id: "dp-veteran-r", metric: "accountRatio", comparison: "gte", requiredValue: 1.0, scope: "account", label: "Ratio at least 1.0" },
+          { kind: "numeric", id: "dp-veteran-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 365, scope: "account", label: "At least 365 days registered" },
+          { kind: "numeric", id: "dp-veteran-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 10368000, scope: "account", label: "Average seed time at least 120 days" },
+          { kind: "numeric", id: "dp-veteran-ss", metric: "seedSizeBytes", comparison: "gte", requiredValue: 40 * TiB, scope: "account", unitReading: "conservative", label: "At least 40 TiB seeding" },
+          { kind: "numeric", id: "dp-veteran-n", metric: "uploads", comparison: "gte", requiredValue: 50, scope: "account", label: "At least 50 uploads" },
+        ],
+      },
     },
     {
       name: "Legend",
       requirements:
         "Upload ≥ 200 TiB, ratio ≥ 1.2, age ≥ 2 years, avg seedtime ≥ 5 months, seed size ≥ 50 TiB, 100+ uploads. Unlimited download slots, freeleech, double upload",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "dp-legend-u", metric: "uploadedBytes", comparison: "gte", requiredValue: 200 * TiB, scope: "account", unitReading: "conservative", label: "At least 200 TiB uploaded" },
+          { kind: "numeric", id: "dp-legend-r", metric: "accountRatio", comparison: "gte", requiredValue: 1.2, scope: "account", label: "Ratio at least 1.2" },
+          { kind: "numeric", id: "dp-legend-a", metric: "accountAgeDays", comparison: "gte", requiredValue: 730, scope: "account", label: "At least 730 days registered" },
+          { kind: "numeric", id: "dp-legend-st", metric: "averageSeedTimeSeconds", comparison: "gte", requiredValue: 12960000, scope: "account", label: "Average seed time at least 150 days" },
+          { kind: "numeric", id: "dp-legend-ss", metric: "seedSizeBytes", comparison: "gte", requiredValue: 50 * TiB, scope: "account", unitReading: "conservative", label: "At least 50 TiB seeding" },
+          { kind: "numeric", id: "dp-legend-n", metric: "uploads", comparison: "gte", requiredValue: 100, scope: "account", label: "At least 100 uploads" },
+        ],
+      },
     },
   ],
   releaseGroups: ["DarkSouls", "WhiskeyJack"],

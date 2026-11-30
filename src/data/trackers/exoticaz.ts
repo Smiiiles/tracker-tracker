@@ -2,6 +2,8 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const GiB = 1024 ** 3
+
 export const exoticaz: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "exoticaz",
@@ -28,6 +30,15 @@ export const exoticaz: TrackerRegistryEntry = {
   statusPageUrl: "",
 
   // ── Community ───────────────────────────────────────────────────────
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: null,
+    title: "AvistaZ network user classes",
+    accessedAt: "2026-11-20",
+    sourceLastModified: null,
+    verification: "published",
+    note: "AvistaZ network rule, same as AvistaZ: Member needs 5 GB upload, ratio 1.0 and 7 days. GB is read as GiB so progress is never overstated.",
+  },
   userClasses: [
     { name: "Banned", requirements: "Violated site rules", outsideLadder: "below" },
     {
@@ -39,7 +50,18 @@ export const exoticaz: TrackerRegistryEntry = {
       name: "Newbie",
       requirements: "New user. 5 downloads/day, 1 week old+ only. No uploads or RSS",
     },
-    { name: "Member", requirements: "5 GB upload, ratio >= 1.0, 7+ days. 50 downloads/day" },
+    {
+      name: "Member",
+      requirements: "5 GB upload, ratio >= 1.0, 7+ days. 50 downloads/day",
+      structured: {
+        mode: "all",
+        conditions: [
+          { kind: "numeric", id: "exz-member-age", metric: "accountAgeDays", comparison: "gte", requiredValue: 7, scope: "account", label: "At least 7 days registered" },
+          { kind: "numeric", id: "exz-member-upload", metric: "uploadedBytes", comparison: "gte", requiredValue: 5 * 1024 ** 3, scope: "account", unitReading: "conservative", label: "At least 5 GiB uploaded" },
+          { kind: "numeric", id: "exz-member-ratio", metric: "accountRatio", comparison: "gte", requiredValue: 1.0, scope: "account", label: "Ratio at least 1.0" },
+        ],
+      },
+    },
     {
       name: "V.I.P.",
       requirements: "Donor/distinguished. 100 downloads/day",
