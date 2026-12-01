@@ -2,6 +2,9 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const GiB = 1024 ** 3
+const TiB = 1024 ** 4
+
 export const portugas: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "portugas",
@@ -10,36 +13,218 @@ export const portugas: TrackerRegistryEntry = {
   url: "https://portugas.org",
   description:
     "Portuguese private torrent tracker focused on 0DAY and general content. One of the main Portuguese-language private communities, covering Movies, TV, Audio, PC, Books, and XXX.",
-  platform: "unit3d",
-  unit3dAuthStyle: "bearer",
-  apiPath: "/api/user",
+  platform: "portugas",
+  apiPath: "/",
   specialty: "0DAY / General",
   contentCategories: ["Movies", "TV", "Music", "Games", "Books", "XXX"],
   language: "Portuguese",
   color: "#046A38",
-  logo: "",
+  logo: "/tracker-logos/portugas_logo.png",
   trackerHubSlug: "",
   statusPageUrl: "",
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: "https://portugas.org/",
+    title: "Portugas user-class list",
+    accessedAt: "2026-10-31",
+    sourceLastModified: null,
+    verification: "published",
+    note: "Confirmed by the owner on 2026-10-31 from the site's user-class list. GB/TB sizes without a stated basis are read as binary (GiB/TiB); 1M means 30 days and 1Y means 365 days; all comparisons are at least unless stated. Promotions are evaluated once a day around 00:00-00:10 site time.",
+  },
+  rankUnresolved: [
+    "GB/TB text without a stated basis is read as the larger binary unit.",
+    "Download slots, upload rights and invites are perks, not promotion thresholds.",
+  ],
   userClasses: [
-    { name: "Mouro", requirements: "Upload ≥ 0 B, ratio ≥ 0.40, age ≥ 0. DL slots: 3" },
+    {
+      name: "Leech",
+      requirements: "Ratio below 0.4",
+      outsideLadder: "below",
+    },
+    {
+      name: "Mouro",
+      requirements: "Ratio > 0.40. DL slots: 3",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "ptg-mouro-ratio",
+            metric: "accountRatio",
+            comparison: "gt",
+            requiredValue: 0.4,
+            scope: "account",
+            label: "Ratio above 0.40",
+          },
+        ],
+      },
+    },
     {
       name: "Hispanus",
       requirements: "Upload ≥ 250 GiB, ratio ≥ 1.25, age ≥ 3 months. DL slots: 5, invite sending",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "ptg-hispanus-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 90,
+            scope: "account",
+            label: "At least 3 months registered",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-hispanus-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 250 * GiB,
+            scope: "account",
+            unitReading: "conservative",
+            label: "At least 250 GiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-hispanus-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.25,
+            scope: "account",
+            label: "Ratio at least 1.25",
+          },
+        ],
+      },
     },
     {
       name: "Lusitanus",
       requirements: "Upload ≥ 1 TiB, ratio ≥ 1.25, age ≥ 6 months. DL slots: 10, invite sending",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "ptg-lusitanus-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 180,
+            scope: "account",
+            label: "At least 6 months registered",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-lusitanus-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 1 * TiB,
+            scope: "account",
+            unitReading: "conservative",
+            label: "At least 1 TiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-lusitanus-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.25,
+            scope: "account",
+            label: "Ratio at least 1.25",
+          },
+        ],
+      },
     },
     {
       name: "Portucale",
       requirements:
         "Upload ≥ 5 TiB, ratio ≥ 1.25, age ≥ 1 year. DL slots: 15, upload torrents, invite sending",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "ptg-portucale-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 365,
+            scope: "account",
+            label: "At least 1 year registered",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-portucale-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 5 * TiB,
+            scope: "account",
+            unitReading: "conservative",
+            label: "At least 5 TiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-portucale-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.25,
+            scope: "account",
+            label: "Ratio at least 1.25",
+          },
+        ],
+      },
     },
     {
       name: "Portuga",
       requirements:
         "Upload ≥ 15 TiB, ratio ≥ 1.25, age ≥ 1 year. DL slots: 20, upload torrents, invite sending",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "ptg-portuga-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 365,
+            scope: "account",
+            label: "At least 1 year registered",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-portuga-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 15 * TiB,
+            scope: "account",
+            unitReading: "conservative",
+            label: "At least 15 TiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "ptg-portuga-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.25,
+            scope: "account",
+            label: "Ratio at least 1.25",
+          },
+        ],
+      },
     },
+    // Off-ladder administrative and staff classes
+    { name: "Pruned", requirements: "Administrative state", outsideLadder: "below" },
+    { name: "Banido", requirements: "Administrative state", outsideLadder: "below" },
+    { name: "Desativado", requirements: "Administrative state", outsideLadder: "below" },
+    { name: "Guest", requirements: "Administrative state", outsideLadder: "below" },
+    { name: "Em validação", requirements: "Administrative state", outsideLadder: "below" },
+    { name: "Bot", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Super Power User", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Internal", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Uploader", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Editor", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Fiscal", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Moderador", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Administrador", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "SysOp", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Owner", requirements: "Granted or staff class", outsideLadder: "above" },
   ],
   releaseGroups: [],
   bannedGroups: [],
@@ -146,7 +331,7 @@ export const portugas: TrackerRegistryEntry = {
   },
   warning: false,
   warningNote: "",
-  draft: true, // API endpoint unavailable on this custom UNIT3D build
+  draft: false, // cookie auth + profile scraping: the custom build has no user API
   supportsTransitPapers: true,
   profileUrlPattern: "/users/{username}",
 }

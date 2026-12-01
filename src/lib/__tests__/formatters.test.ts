@@ -10,12 +10,17 @@ import {
 } from "@/lib/data-transforms"
 import {
   bytesToGiB,
+  formatAccountAge,
   formatCount,
+  formatDate,
   formatDateTime,
+  formatMemberSinceDate,
   formatOrdinal,
   formatPercent,
   formatRatio,
   formatRatioDisplay,
+  formatSeedSize,
+  formatSeedTime,
   formatSignedChange,
   formatSpanInWords,
 } from "@/lib/formatters"
@@ -42,15 +47,15 @@ describe("hexToRgba", () => {
   })
 
   it("returns fallback for shorthand hex", () => {
-    expect(hexToRgba("#fff", 0.5)).toBe("rgba(0, 212, 255, 0.5)")
+    expect(hexToRgba("#fff", 0.5)).toBe("rgba(158, 63, 31, 0.5)")
   })
 
   it("returns fallback for empty string", () => {
-    expect(hexToRgba("", 0.5)).toBe("rgba(0, 212, 255, 0.5)")
+    expect(hexToRgba("", 0.5)).toBe("rgba(158, 63, 31, 0.5)")
   })
 
   it("returns fallback for invalid string", () => {
-    expect(hexToRgba("not-a-color", 0.5)).toBe("rgba(0, 212, 255, 0.5)")
+    expect(hexToRgba("not-a-color", 0.5)).toBe("rgba(158, 63, 31, 0.5)")
   })
 })
 
@@ -222,6 +227,25 @@ describe("formatPercent", () => {
     expect(formatPercent(0.04, { signed: true })).toBe("0.0%")
     expect(formatPercent(-0.04, { signed: true })).toBe("0.0%")
     expect(formatPercent(0.4, { decimals: 0, signed: true })).toBe("0%")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// formatDate
+// ---------------------------------------------------------------------------
+
+describe("formatDate", () => {
+  it("formats a date-only string without timezone drift", () => {
+    expect(formatDate("2026-10-28")).toBe("Oct 28, 2026")
+  })
+
+  it("formats an ISO timestamp and a Date", () => {
+    expect(formatDate("2026-03-15T14:30:00.000Z")).toContain("2026")
+    expect(formatDate(new Date(2026, 2, 15))).toContain("2026")
+  })
+
+  it("returns an em dash for an invalid date", () => {
+    expect(formatDate("not a date")).toBe("\u2014")
   })
 })
 
@@ -399,5 +423,56 @@ describe("formatSpanInWords", () => {
     [-3 * SPAN_HOUR, "3 hours"],
   ])("formats %d ms as %s", (ms, text) => {
     expect(formatSpanInWords(ms)).toBe(text)
+  })
+})
+
+describe("formatAccountAge", () => {
+  const now = new Date("2026-10-28T12:00:00.000Z")
+
+  it("shows days under a month", () => {
+    expect(formatAccountAge("2026-10-02", now)).toBe("26 days")
+  })
+
+  it("uses calendar years and months past a year", () => {
+    expect(formatAccountAge("2021-08-01", now)).toBe("5 years, 2 months")
+    expect(formatAccountAge("2025-10-01", now)).toBe("1 year")
+  })
+
+  it("returns null for a missing or invalid date", () => {
+    expect(formatAccountAge(null, now)).toBeNull()
+    expect(formatAccountAge("not-a-date", now)).toBeNull()
+  })
+})
+
+describe("formatMemberSinceDate", () => {
+  it("writes the day before the month", () => {
+    expect(formatMemberSinceDate("2026-10-04")).toBe("4 Oct 2026")
+  })
+
+  it("returns null for a missing date", () => {
+    expect(formatMemberSinceDate(null)).toBeNull()
+  })
+})
+
+describe("formatSeedSize", () => {
+  it("uses GiB and TiB, never raw bytes or smaller units", () => {
+    expect(formatSeedSize(0)).toBe("0 GiB")
+    expect(formatSeedSize(512 * 1024 ** 3)).toBe("512 GiB")
+    expect(formatSeedSize(1.5 * 1024 ** 4)).toBe("1.50 TiB")
+    expect(formatSeedSize(10 * 1024 ** 4)).toBe("10.0 TiB")
+    expect(formatSeedSize(1024)).toBe("0.00 GiB")
+  })
+})
+
+describe("formatSeedTime", () => {
+  it("uses days, weeks or months, never raw seconds", () => {
+    expect(formatSeedTime(0)).toBe("0 days")
+    expect(formatSeedTime(3 * 86_400)).toBe("3 days")
+    expect(formatSeedTime(10 * 86_400)).toBe("10 days")
+    expect(formatSeedTime(14 * 86_400)).toBe("2 weeks")
+    expect(formatSeedTime(21 * 86_400)).toBe("3 weeks")
+    expect(formatSeedTime(30 * 86_400)).toBe("1 month")
+    expect(formatSeedTime(45 * 86_400)).toBe("1.5 months")
+    expect(formatSeedTime(180 * 86_400)).toBe("6 months")
   })
 })

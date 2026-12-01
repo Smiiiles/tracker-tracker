@@ -61,7 +61,9 @@ TZ=America/Chicago
     docker compose up -d
     ```
 
-    The app waits for the database, then sets up the schema. First boot takes about 15 to 20 seconds. To watch the logs:
+    The app waits for the database, applies the reviewed migrations, then starts the server.
+    Migration failures stop startup and are logged. PostgreSQL 18 is supported. Take a
+    database dump before upgrading. First boot takes about 15 to 20 seconds. To watch the logs:
 
     ```bash
     docker compose logs -f tracker-tracker-app
@@ -83,7 +85,9 @@ TZ=America/Chicago
         ghcr.io/jordanlambrecht/tracker-tracker:latest
     ```
 
-    Set `DATABASE_URL` to your Postgres instance. The app creates its schema on startup.
+    Set `DATABASE_URL` to your PostgreSQL 18 instance. The app applies the reviewed migrations
+    on startup; an unknown or newer schema prevents the server from starting and must be
+    resolved from a pre-upgrade dump.
 
 ## Step 5. Verify it's running
 

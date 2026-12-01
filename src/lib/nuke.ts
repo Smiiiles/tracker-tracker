@@ -11,6 +11,7 @@ import {
   clientUptimeBuckets,
   dismissedAlerts,
   downloadClients,
+  integrationTokens,
   notificationDeliveryState,
   notificationTargets,
   prowlarrIndexers,
@@ -48,6 +49,7 @@ export async function scrubAndDeleteAll(): Promise<void> {
       // anyway. The rows are deleted at the bottom of this same transaction.
       encryptedCredentials: null,
       encryptedMouseholeToken: null,
+      encryptedProfileCookie: null,
       name: randomHex(8),
       baseUrl: randomHex(16),
       lastError: null,
@@ -115,6 +117,7 @@ export async function scrubAndDeleteAll(): Promise<void> {
     await tx.delete(prowlarrIndexers)
     await tx.delete(prowlarrInstances)
     await tx.delete(trackers)
+    await tx.delete(integrationTokens)
     await tx.delete(appSettings)
   })
 

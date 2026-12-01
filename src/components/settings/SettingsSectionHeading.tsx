@@ -42,6 +42,7 @@ export function SettingsSectionHeading({
       id={settingsHeadingId(id)}
       className={clsx(bare && className, "flex items-center gap-2", headingClassName)}
     >
+      <span className="h-3.5 w-0.5 shrink-0 bg-accent" aria-hidden="true" />
       {title}
       {tooltip && <InfoTip content={tooltip} docs={docs} />}
     </H2>

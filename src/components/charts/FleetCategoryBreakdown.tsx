@@ -48,10 +48,7 @@ function buildFleetCategoryBreakdownOption(
       },
       label: { show: false },
       emphasis: {
-        itemStyle: {
-          shadowBlur: 8,
-          shadowColor: "rgba(0,0,0,0.3)",
-        },
+        itemStyle: {},
         label: {
           show: true,
           position: "inside",

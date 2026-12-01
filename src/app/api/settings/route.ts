@@ -24,6 +24,7 @@ import {
   PROXY_HOST_UNUSABLE_ERROR,
   PROXY_PASSWORD_UNREADABLE_ERROR,
 } from "@/lib/error-utils"
+import { isIntegrationIdentityMode } from "@/lib/integration-scopes"
 import {
   BACKUP_PASSWORD_MAX,
   BACKUP_RETENTION_MAX,
@@ -315,11 +316,17 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "storeUsernames must be a boolean" }, { status: 400 })
     }
     updates.storeUsernames = body.storeUsernames
+  }
 
-    // When disabling username storage, optionally scrub historical data
-    if (!body.storeUsernames && body.scrubExisting) {
-      await scrubSnapshotUsernames()
+  // --- Integration API identity disclosure ---
+  if (body.integrationIdentityMode !== undefined) {
+    if (!isIntegrationIdentityMode(body.integrationIdentityMode)) {
+      return NextResponse.json(
+        { error: "integrationIdentityMode must be one of: none, trackers, full" },
+        { status: 400 }
+      )
     }
+    updates.integrationIdentityMode = body.integrationIdentityMode
   }
 
   // --- Credential vault opt-in gate ---
@@ -533,6 +540,140 @@ export async function PATCH(request: Request) {
     }
   }
 
+  // --- Digest configuration ---
+  if (body.digestEnabled !== undefined) {
+    if (typeof body.digestEnabled !== "boolean") {
+      return NextResponse.json({ error: "digestEnabled must be a boolean" }, { status: 400 })
+    }
+    updates.digestEnabled = body.digestEnabled
+  }
+  if (body.digestTime !== undefined) {
+    if (
+      typeof body.digestTime !== "string" ||
+      !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(body.digestTime)
+    ) {
+      return NextResponse.json(
+        { error: "digestTime must be HH:MM in 24-hour time" },
+        { status: 400 }
+      )
+    }
+    updates.digestTime = body.digestTime
+  }
+  if (body.digestTimezone !== undefined) {
+    if (typeof body.digestTimezone !== "string" || !body.digestTimezone.trim()) {
+      return NextResponse.json(
+        { error: "digestTimezone must be an IANA timezone" },
+        { status: 400 }
+      )
+    }
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: body.digestTimezone.trim() }).format()
+    } catch {
+      return NextResponse.json(
+        { error: "digestTimezone must be an IANA timezone" },
+        { status: 400 }
+      )
+    }
+    updates.digestTimezone = body.digestTimezone.trim()
+  }
+  if (body.digestEmptyBehavior !== undefined) {
+    if (body.digestEmptyBehavior !== "skip" && body.digestEmptyBehavior !== "send") {
+      return NextResponse.json(
+        { error: "digestEmptyBehavior must be skip or send" },
+        { status: 400 }
+      )
+    }
+    updates.digestEmptyBehavior = body.digestEmptyBehavior
+  }
+  if (body.digestTargetIds !== undefined) {
+    if (body.digestTargetIds !== null) {
+      if (
+        !Array.isArray(body.digestTargetIds) ||
+        !body.digestTargetIds.every((id: unknown) => Number.isInteger(id) && (id as number) > 0)
+      ) {
+        return NextResponse.json(
+          { error: "digestTargetIds must be null or an array of target ids" },
+          { status: 400 }
+        )
+      }
+      updates.digestTargetIds = JSON.stringify([...new Set(body.digestTargetIds as number[])])
+    } else {
+      updates.digestTargetIds = null
+    }
+  }
+
+  // --- Quiet hours ---
+  if (body.quietHoursEnabled !== undefined) {
+    if (typeof body.quietHoursEnabled !== "boolean") {
+      return NextResponse.json({ error: "quietHoursEnabled must be a boolean" }, { status: 400 })
+    }
+    updates.quietHoursEnabled = body.quietHoursEnabled
+  }
+  for (const field of ["quietHoursStart", "quietHoursEnd"] as const) {
+    const value = body[field]
+    if (value === undefined) continue
+    if (typeof value !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+      return NextResponse.json({ error: `${field} must be HH:MM in 24-hour time` }, { status: 400 })
+    }
+    updates[field] = value
+  }
+  if (body.quietHoursTimezone !== undefined) {
+    if (typeof body.quietHoursTimezone !== "string" || !body.quietHoursTimezone.trim()) {
+      return NextResponse.json(
+        { error: "quietHoursTimezone must be an IANA timezone" },
+        { status: 400 }
+      )
+    }
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: body.quietHoursTimezone.trim() }).format()
+    } catch {
+      return NextResponse.json(
+        { error: "quietHoursTimezone must be an IANA timezone" },
+        { status: 400 }
+      )
+    }
+    updates.quietHoursTimezone = body.quietHoursTimezone.trim()
+  }
+  if (body.quietHoursCriticalBypass !== undefined) {
+    if (typeof body.quietHoursCriticalBypass !== "boolean") {
+      return NextResponse.json(
+        { error: "quietHoursCriticalBypass must be a boolean" },
+        { status: 400 }
+      )
+    }
+    updates.quietHoursCriticalBypass = body.quietHoursCriticalBypass
+  }
+
+  // --- Rank goals (target rank per tracker id) ---
+  if (body.rankGoals !== undefined) {
+    if (body.rankGoals === null) {
+      updates.rankGoals = null
+    } else if (typeof body.rankGoals !== "object" || Array.isArray(body.rankGoals)) {
+      return NextResponse.json({ error: "rankGoals must be an object or null" }, { status: 400 })
+    } else {
+      const clean: Record<string, { targetRank: string }> = {}
+      for (const [trackerId, value] of Object.entries(body.rankGoals)) {
+        if (!/^[1-9]\d*$/.test(trackerId)) {
+          return NextResponse.json({ error: "rankGoals keys must be tracker ids" }, { status: 400 })
+        }
+        if (
+          !value ||
+          typeof value !== "object" ||
+          typeof (value as { targetRank?: unknown }).targetRank !== "string" ||
+          !(value as { targetRank: string }).targetRank.trim() ||
+          (value as { targetRank: string }).targetRank.length > 120
+        ) {
+          return NextResponse.json(
+            { error: "rankGoals values must include targetRank" },
+            { status: 400 }
+          )
+        }
+        clean[trackerId] = { targetRank: (value as { targetRank: string }).targetRank.trim() }
+      }
+      updates.rankGoals = JSON.stringify(clean)
+    }
+  }
+
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: "No valid fields to update" }, { status: 400 })
   }
@@ -554,6 +695,17 @@ export async function PATCH(request: Request) {
           )
       }
     })
+
+    // Scrubbing is an irreversible, database-wide UPDATE, so it runs only after
+    // every field validated and the settings row actually changed. Running it
+    // where the field is parsed let a later 400 (a bad digestTime, say) wipe
+    // history while storeUsernames stayed true. `scrubExisting` is opt-in and
+    // must be exactly true: a truthy string is not consent to delete data.
+    if (updates.storeUsernames === false && body.scrubExisting === true) {
+      const scrubbed = await scrubSnapshotUsernames()
+      log.info({ route: "PATCH /api/settings", scrubbed }, "scrubbed stored snapshot usernames")
+    }
+
     log.info({ route: "PATCH /api/settings", fields: Object.keys(updates) }, "settings updated")
 
     // Re-fetch to return current state

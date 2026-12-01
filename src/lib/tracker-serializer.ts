@@ -20,11 +20,12 @@ type TrackerRow = Omit<
   | "encryptedApiToken"
   | "encryptedCredentials"
   | "encryptedMouseholeToken"
+  | "encryptedProfileCookie"
   | "avatarData"
   | "avatarMimeType"
   | "avatarCachedAt"
   | "avatarRemoteUrl"
-> & { hasMouseholeToken: boolean }
+> & { hasMouseholeToken: boolean; hasProfileCookie: boolean }
 
 /** @internal Used by tests. */
 export function parsePlatformMeta(raw: string | null): PlatformMeta | null {
@@ -63,6 +64,8 @@ export function serializeTrackerResponse(
     qbtTag: tracker.qbtTag,
     mouseholeUrl: tracker.mouseholeUrl ?? null,
     hasMouseholeToken: tracker.hasMouseholeToken,
+    profileReadingEnabled: tracker.profileReadingEnabled,
+    hasProfileCookie: tracker.hasProfileCookie,
     useProxy: tracker.useProxy,
     countCrossSeedUnsatisfied: tracker.countCrossSeedUnsatisfied,
     hideUnreadBadges: tracker.hideUnreadBadges,
@@ -70,6 +73,12 @@ export function serializeTrackerResponse(
     sortOrder: tracker.sortOrder,
     joinedAt: tracker.joinedAt,
     lastAccessAt: tracker.lastAccessAt ?? null,
+    lastAccessSource:
+      tracker.lastAccessSource === "detected" || tracker.lastAccessSource === "manual"
+        ? tracker.lastAccessSource
+        : null,
+    lastAccessField: tracker.lastAccessField ?? null,
+    lastAccessUpdatedAt: tracker.lastAccessUpdatedAt?.toISOString() ?? null,
     remoteUserId: tracker.remoteUserId ?? null,
     platformMeta: parsePlatformMeta(tracker.platformMeta),
     createdAt: tracker.createdAt?.toISOString() ?? new Date().toISOString(),

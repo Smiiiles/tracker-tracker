@@ -27,6 +27,7 @@ import {
 import { checkLockout } from "@/lib/lockout"
 import { log } from "@/lib/logger"
 import { NOTIFY_TOGGLE_KEYS } from "@/lib/notifications/types"
+import { acquireRestoreLock, RestoreBusyError } from "@/lib/restore-lock"
 import { ensureSchedulerRunning, stopScheduler } from "@/lib/scheduler"
 import { backfillTrackerCheckpoints } from "@/lib/today"
 import { UNLINKED_RESTORE_ERROR } from "@/lib/tracker-status"
@@ -44,6 +45,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     select: vi.fn(),
     transaction: vi.fn(),
+    update: vi.fn(),
   },
 }))
 
@@ -59,6 +61,7 @@ vi.mock("@/lib/db/schema", () => ({
   clientUptimeBuckets: { __table: "client_uptime_buckets" },
   dismissedAlerts: { __table: "dismissed_alerts" },
   downloadClients: { __table: "download_clients", id: "download_clients.id" },
+  integrationTokens: { __table: "integration_tokens" },
   notificationDeliveryState: { __table: "notification_delivery_state" },
   notificationTargets: { __table: "notification_targets" },
   prowlarrIndexers: { __table: "prowlarr_indexers" },
@@ -67,6 +70,8 @@ vi.mock("@/lib/db/schema", () => ({
   tagGroups: { __table: "tag_groups", id: "tag_groups.id" },
   trackerRoles: { __table: "tracker_roles" },
   trackerSnapshots: { __table: "tracker_snapshots" },
+  trackerDailyCheckpoints: { __table: "tracker_daily_checkpoints" },
+  torrentDailyCheckpoints: { __table: "torrent_daily_checkpoints" },
   trackers: {
     __table: "trackers",
     id: "trackers.id",
@@ -91,10 +96,31 @@ vi.mock("@/lib/scheduler", () => ({
   stopScheduler: vi.fn(),
 }))
 
+vi.mock("@/lib/restore-lock", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/restore-lock")>()
+  return { ...actual, acquireRestoreLock: vi.fn(actual.acquireRestoreLock) }
+})
+
 // It reads the database through its own query chain, which the db mock above
 // does not model.
 vi.mock("@/lib/db/backfill-registry-slug", () => ({ backfillRegistrySlugs: vi.fn() }))
 vi.mock("@/lib/today", () => ({ backfillTrackerCheckpoints: vi.fn() }))
+
+// The dry-run key-zeroing assertion needs the exact buffers the route derived,
+// so wrap deriveKey rather than stub it: the crypto round trip stays real.
+const derivedKeys = vi.hoisted(() => [] as Buffer[])
+
+vi.mock("@/lib/crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/crypto")>()
+  return {
+    ...actual,
+    deriveKey: vi.fn(async (password: string, salt: string) => {
+      const key = await actual.deriveKey(password, salt)
+      derivedKeys.push(key)
+      return key
+    }),
+  }
+})
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -110,10 +136,12 @@ const ISO = "2026-01-01T00:00:00.000Z"
 const PLAIN = {
   trackerToken: "tracker-api-token-plaintext",
   mouseholeToken: "fake-mousehole-token-7f3a",
+  profileCookie: "session=profile-cookie-7f3a",
   clientUsername: "qbt-user",
   clientPassword: "qbt-password",
   clientUrlPath: "/proxy/qui-client-key",
-  notificationConfig: '{"webhookUrl":"https://example.com/hook"}',
+  notificationConfig:
+    '{"botToken":"123456:ABCdefGHIjklMNOpqrsTUVwxyz123456789","chatId":"-1001234567890"}',
   proxyPassword: "proxy-secret",
   backupPassword: "backup-secret",
   // v2.15.1 and older carry a PTPImg key. That host is gone, and a restore leaves it out.
@@ -190,6 +218,20 @@ function makeBackupPayload(encryptionSalt: string, ct: Ciphertexts): BackupPaylo
       encryptedImgbbApiKey: null,
       draftQuicklinks: null,
       dashboardSettings: null,
+      digestEnabled: true,
+      digestTime: "09:30",
+      digestTimezone: "Europe/Bucharest",
+      digestEmptyBehavior: "send",
+      digestTargetIds: "[1]",
+      digestState: '{"1":{"lastDigestKey":"2026-01-01"}}',
+      quietHoursEnabled: true,
+      quietHoursStart: "23:00",
+      quietHoursEnd: "06:00",
+      quietHoursTimezone: "Europe/Bucharest",
+      quietHoursCriticalBypass: true,
+      rankGoals: '{"1":{"targetRank":"Power User"}}',
+      recruitmentState:
+        '{"version":1,"desiredTrackerSlug":"torrentleech","hiddenPathKeys":["tp:alpharatio:broadcasthenet"],"goalLinks":[{"routeId":"tp:torrentleech:broadcasthenet","conditionId":"source-age","sourceTrackerSlug":"torrentleech","goalTrackerSlug":"torrentleech","targetRank":"Power User","metric":"accountAgeDays","comparison":"gte","requiredValue":14}]}',
     },
     trackers: [
       {
@@ -207,6 +249,8 @@ function makeBackupPayload(encryptionSalt: string, ct: Ciphertexts): BackupPaylo
         platformMeta: null,
         mouseholeUrl: null,
         encryptedMouseholeToken: ct.mouseholeToken,
+        profileReadingEnabled: true,
+        encryptedProfileCookie: ct.profileCookie,
         avatarData: null,
         avatarMimeType: null,
         avatarCachedAt: null,
@@ -313,6 +357,7 @@ function makeBackupPayload(encryptionSalt: string, ct: Ciphertexts): BackupPaylo
         notifyRatioDanger: false,
         notifyZeroSeeding: false,
         notifyRankChange: false,
+        notifyLoginDue: false,
         notifyAnniversary: false,
         notifyBonusCap: true,
         notifyVipExpiring: true,
@@ -342,6 +387,66 @@ function prowlarrInstance(): Record<string, unknown> {
   }
 }
 
+/**
+ * The same fixture with the v2 durable-history fields populated. Kept separate
+ * from makeBackupPayload so the legacy v1 import path keeps its own coverage.
+ */
+function makeV2BackupPayload(encryptionSalt: string, ct: Ciphertexts): BackupPayload {
+  const legacy = makeBackupPayload(encryptionSalt, ct)
+  return {
+    ...legacy,
+    manifest: {
+      ...legacy.manifest,
+      version: 2,
+      counts: {
+        ...legacy.manifest.counts,
+        appCoverageGaps: 0,
+        trackerOutages: 0,
+        notificationDeliveryState: 1,
+        trackerDailyCheckpoints: 1,
+        torrentDailyCheckpoints: 1,
+      },
+    },
+    appCoverageGaps: [],
+    trackerOutages: [],
+    notificationTargets: [{ ...legacy.notificationTargets![0], scope: [1] }],
+    notificationDeliveryState: [
+      {
+        id: 1,
+        targetId: 1,
+        trackerId: 1,
+        eventType: "ratio_drop",
+        lastNotifiedAt: ISO,
+        snoozedUntil: "2026-01-02T00:00:00.000Z",
+      },
+    ],
+    trackerDailyCheckpoints: [
+      {
+        id: 1,
+        trackerId: 1,
+        checkpointDate: "2026-01-01",
+        uploadedBytesEnd: "1000",
+        downloadedBytesEnd: "500",
+        bufferBytesEnd: "250",
+        ratioEnd: 2,
+        seedbonusEnd: 100,
+        snapshotCount: 10,
+      },
+    ],
+    torrentDailyCheckpoints: [
+      {
+        id: 1,
+        clientId: 1,
+        hash: "a".repeat(40),
+        name: "Torrent",
+        checkpointDate: "2026-01-01",
+        uploadedStart: "100",
+        downloadedStart: "50",
+      },
+    ],
+  }
+}
+
 // ─── Mock plumbing ────────────────────────────────────────────────────────────
 
 interface InsertCall {
@@ -364,6 +469,7 @@ function createTx(): { tx: Record<string, unknown>; recorder: TxRecorder } {
   let nextId = 100
 
   const tx = {
+    execute: vi.fn().mockResolvedValue([{ acquired: true }]),
     delete: vi.fn((table: unknown) => {
       recorder.deletes.push(table)
       return Promise.resolve([])
@@ -462,6 +568,14 @@ const RED = registryEntry("redacted")
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
+// The route resumes the rows the post-commit registry backfill linked through a
+// global db.update, outside the transaction mock above.
+beforeEach(() => {
+  vi.mocked(db.update).mockReturnValue({
+    set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })),
+  } as never)
+})
+
 describe("POST /api/settings/backup/restore — credential re-encryption", () => {
   let recorder: TxRecorder
 
@@ -549,6 +663,8 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
       platformMeta: '{"class":"Elite"}',
       mouseholeUrl: "https://mousehole.example.com/u/driftling",
       encryptedMouseholeToken: encrypt("fake-mousehole-token-7f3a", backupKey),
+      profileReadingEnabled: true,
+      encryptedProfileCookie: encrypt("session=drift-cookie", backupKey),
       avatarData: "data:image/webp;base64,AAAA",
       avatarMimeType: "image/webp",
       avatarCachedAt: "2026-02-03T04:05:06.000Z",
@@ -560,6 +676,9 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
       sortOrder: 3,
       joinedAt: "2020-01-01",
       lastAccessAt: "2026-03-01",
+      lastAccessSource: "detected",
+      lastAccessField: "last_login",
+      lastAccessUpdatedAt: ISO,
       profileUrl: "https://drift.example.com/users/driftling",
       prowlarrInstanceId: null,
       prowlarrIndexerId: null,
@@ -576,17 +695,14 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
 
     payload.trackers = [saved]
     mockCurrentSettings({ encryptionSalt: SALT_A })
+    // An authenticated file is the only one that restores the Mousehole pair, so
+    // the column-drift fixture travels inside an envelope.
+    const envelope = await encryptBackupPayload(payload, ENVELOPE_PASSWORD)
 
-    // Mousehole fields survive only an authenticated file.
-    expect(
-      await POST(
-        makeRequest(
-          await encryptBackupPayload(payload, ENVELOPE_PASSWORD),
-          PASSWORD,
-          ENVELOPE_PASSWORD
-        )
-      )
-    ).toHaveProperty("status", 200)
+    expect(await POST(makeRequest(envelope, PASSWORD, ENVELOPE_PASSWORD))).toHaveProperty(
+      "status",
+      200
+    )
 
     const restored = onlyInsert(recorder, "trackers")
     expect(expected.filter((key) => !(key in restored))).toEqual([])
@@ -998,6 +1114,7 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
     expect(body.tokensPreserved).toBe(1)
     expect(body.tokensCleared).toBe(0)
     expect(body.clientCredentialsCleared).toBe(0)
+    expect(body.mouseholeCleared).toBe(0)
     expect(body.totpDisabledOnRestore).toBe(false)
   })
 
@@ -1036,6 +1153,7 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
     const body = await res.json()
     expect(body.tokensPreserved).toBe(1)
     expect(body.tokensCleared).toBe(0)
+    expect(body.mouseholeCleared).toBe(0)
   })
 
   // ─── 3. The silent clear at reencryptField (route.ts:78-85) ──────────────────
@@ -1394,6 +1512,23 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
       expect(linked).not.toHaveProperty("pausedAt")
       expect(linked).not.toHaveProperty("lastError")
     })
+
+    it("imports a backup written before platformType and apiPath existed", async () => {
+      const backupKey = await deriveKey(PASSWORD, SALT_A)
+      const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
+      delete (payload.trackers[0] as Record<string, unknown>).apiPath
+      delete (payload.trackers[0] as Record<string, unknown>).platformType
+      mockCurrentSettings({ encryptionSalt: SALT_B })
+
+      const res = await POST(makeRequest(payload, PASSWORD))
+      expect(res.status).toBe(200)
+
+      const tracker = onlyInsert(recorder, "trackers")
+      // Undefined lets the column defaults apply, exactly as the old export did.
+      expect(tracker.apiPath).toBeUndefined()
+      expect(tracker.platformType).toBeUndefined()
+      expect(tracker.pausedAt).toBeInstanceOf(Date)
+    })
   })
 
   // ─── 7. Orphaned children are skipped, not written ───────────────────────────
@@ -1459,6 +1594,42 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
     expect((await res.json()).orphanedRecordsSkipped).toBe(1)
   })
 
+  it("remaps dismissed alert keys onto the restored tracker and client ids", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    payload.dismissedAlerts = [
+      { id: 1, alertKey: "error-1-Connection_refused", alertType: "error", dismissedAt: ISO },
+      { id: 2, alertKey: "client-error-1", alertType: "client-error", dismissedAt: ISO },
+      // A tracker that is not in the backup: its alert cannot be carried over.
+      { id: 3, alertKey: "ratio-danger-999", alertType: "ratio-danger", dismissedAt: ISO },
+      // No id in the key, so these are restored unchanged.
+      {
+        id: 4,
+        alertKey: "update-available-2.0.0",
+        alertType: "update-available",
+        dismissedAt: ISO,
+      },
+      // A type this version does not know (an older backup's spelling).
+      { id: 5, alertKey: "tracker-down-1", alertType: "tracker_down", dismissedAt: ISO },
+    ]
+    payload.manifest.counts.dismissedAlerts = payload.dismissedAlerts.length
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(200)
+
+    const rows = recorder.inserts
+      .filter((i) => (i.table as { __table?: string }).__table === "dismissed_alerts")
+      .map((i) => i.values.alertKey)
+    // createTx hands out 100 to the tracker insert, then 101 to the client.
+    expect(rows).toEqual([
+      "error-100-Connection_refused",
+      "client-error-101",
+      "update-available-2.0.0",
+      "tracker-down-1",
+    ])
+    await expect(res.json()).resolves.toMatchObject({ orphanedRecordsSkipped: 1 })
+  })
   // A backup file is the user's to edit. One bad dismissal must not fail the
   // restore inside its transaction.
   it("skips a dismissed alert that is not an object, as it does a bad key", async () => {
@@ -1556,6 +1727,9 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
       trackerOutages: 1,
       dismissedAlerts: 1,
       notificationTargets: 1,
+      notificationDeliveryState: 0,
+      trackerDailyCheckpoints: 0,
+      torrentDailyCheckpoints: 0,
       prowlarrInstances: 1,
     })
     expect(log.info).toHaveBeenCalledWith(
@@ -1733,22 +1907,23 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
     const res = await POST(makeRequest(payload, PASSWORD))
     expect(res.status).toBe(200)
 
-    // trackerDailyCheckpoints and torrentDailyCheckpoints are absent here, but
-    // both cascade off trackers/downloadClients (schema.ts:400,420) and neither
-    // is in BackupPayload, so restore destroys them with nothing to restore from.
+    // The v2 durable history tables are wiped explicitly before their parents,
+    // then restored from the payload. app_liveness is deliberately neither: it
+    // describes the running process rather than the data.
     expect(recorder.deletes.map((t) => (t as { __table: string }).__table)).toEqual([
+      "integration_tokens",
       "dismissed_alerts",
-      // app_coverage_gaps is wiped and restored; app_liveness is deliberately
-      // neither, because it describes the running process rather than the data.
       "app_coverage_gaps",
       "client_uptime_buckets",
       "client_snapshots",
       "tracker_snapshots",
       "tracker_roles",
+      "tracker_daily_checkpoints",
       "tag_group_members",
       "tag_groups",
       "notification_delivery_state",
       "notification_targets",
+      "torrent_daily_checkpoints",
       "download_clients",
       // The indexer cache is not in the backup; the next poll rebuilds it.
       "prowlarr_indexers",
@@ -1822,6 +1997,23 @@ describe("POST /api/settings/backup/restore — credential re-encryption", () =>
       error: "Backup password is required for encrypted backups",
     })
     expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  it("ignores removed Prowlarr settings from an older backup", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    payload.settings.prowlarrUrl = "http://prowlarr.local:9696"
+    payload.settings.encryptedProwlarrApiKey = encrypt("legacy-prowlarr-key", backupKey)
+    payload.settings.prowlarrAllowPrivate = true
+    mockCurrentSettings({ encryptionSalt: SALT_A })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+
+    expect(res.status).toBe(200)
+    expect(recorder.settingsUpdate).not.toBeNull()
+    expect(recorder.settingsUpdate).not.toHaveProperty("prowlarrUrl")
+    expect(recorder.settingsUpdate).not.toHaveProperty("encryptedProwlarrApiKey")
+    expect(recorder.settingsUpdate).not.toHaveProperty("prowlarrAllowPrivate")
   })
 })
 
@@ -2029,6 +2221,23 @@ describe("POST /api/settings/backup/restore — dry run", () => {
     expect(recorder.settingsUpdate).toBeNull()
   })
 
+  // The dry run returns before the finally that zeroes a real restore's keys.
+  // Without its own zeroing the derived key stays live until GC, which is the
+  // same exposure the finally exists to avoid.
+  it("zeroes the derived keys before returning", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    mockCurrentSettings({ encryptionSalt: SALT_A })
+    derivedKeys.length = 0
+
+    const res = await POST(makeRequest(payload, PASSWORD, undefined, true))
+    expect(res.status).toBe(200)
+
+    // Matching salts mean backupKey and currentKey are one buffer, derived once.
+    expect(derivedKeys).toHaveLength(1)
+    expect(derivedKeys[0].every((byte) => byte === 0)).toBe(true)
+  })
+
   it("reports every credential as recoverable when the password opens the backup", async () => {
     const backupKey = await deriveKey(PASSWORD, SALT_A)
     const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
@@ -2049,29 +2258,55 @@ describe("POST /api/settings/backup/restore — dry run", () => {
   })
 
   // The probe list is hand-maintained, so a column left out of it is never
-  // counted and never proven recoverable.
-  it("counts the Mousehole API token among the credentials", async () => {
+  // counted and never proven recoverable. The Mousehole token is counted only
+  // when the restore can actually use it, which is an encrypted file.
+  it("leaves a plain backup's Mousehole token out of the credential count", async () => {
     const backupKey = await deriveKey(PASSWORD, SALT_A)
     const withToken = makeBackupPayload(SALT_A, encryptAll(backupKey))
     const withoutToken = makeBackupPayload(SALT_A, encryptAll(backupKey))
     ;(withoutToken.trackers[0] as Record<string, unknown>).encryptedMouseholeToken = null
     mockCurrentSettings({ encryptionSalt: SALT_B })
 
-    // Encrypted, because only an authenticated file restores the token.
     const dryRun = async (payload: BackupPayload) =>
-      (await (
-        await POST(
-          makeRequest(
-            await encryptBackupPayload(payload, ENVELOPE_PASSWORD),
-            PASSWORD,
-            ENVELOPE_PASSWORD,
-            true
-          )
-        )
-      ).json()) as { credentialsTotal: number }
+      (await (await POST(makeRequest(payload, PASSWORD, undefined, true))).json()) as {
+        credentialsTotal: number
+      }
 
     const counted = await dryRun(withToken)
     const uncounted = await dryRun(withoutToken)
+
+    // The token is dropped on restore, so previewing it as recoverable would
+    // promise a credential the restore never writes.
+    expect(counted.credentialsTotal).toBe(uncounted.credentialsTotal)
+  })
+
+  it("counts an encrypted backup's Mousehole token among the credentials", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const withToken = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    const withoutToken = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    ;(withoutToken.trackers[0] as Record<string, unknown>).encryptedMouseholeToken = null
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const counted = (await (
+      await POST(
+        makeRequest(
+          await encryptBackupPayload(withToken, ENVELOPE_PASSWORD),
+          PASSWORD,
+          ENVELOPE_PASSWORD,
+          true
+        )
+      )
+    ).json()) as { credentialsTotal: number }
+    const uncounted = (await (
+      await POST(
+        makeRequest(
+          await encryptBackupPayload(withoutToken, ENVELOPE_PASSWORD),
+          PASSWORD,
+          ENVELOPE_PASSWORD,
+          true
+        )
+      )
+    ).json()) as { credentialsTotal: number }
 
     expect(counted.credentialsTotal).toBe(uncounted.credentialsTotal + 1)
   })
@@ -2193,5 +2428,223 @@ describe("POST /api/settings/backup/restore — retention prompt state", () => {
 
     // null correctly means "ask", which is right for a backup that never answered.
     expect(recorder.settingsUpdate?.retentionPromptedAt).toBeNull()
+  })
+})
+
+describe("POST /api/settings/backup/restore — P08 digest settings", () => {
+  let recorder: TxRecorder
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(authenticate as ReturnType<typeof vi.fn>).mockResolvedValue({
+      encryptionKey: "ab".repeat(32),
+    })
+    ;(verifyPassword as ReturnType<typeof vi.fn>).mockResolvedValue(true)
+    ;(checkLockout as ReturnType<typeof vi.fn>).mockReturnValue(null)
+    const created = createTx()
+    recorder = created.recorder
+    ;(db.transaction as ReturnType<typeof vi.fn>).mockImplementation(
+      async (fn: (tx: unknown) => Promise<unknown>) => fn(created.tx)
+    )
+  })
+
+  it("restores digest configuration and durable schedule state", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(200)
+    expect(recorder.settingsUpdate).toMatchObject({
+      digestEnabled: true,
+      digestTime: "09:30",
+      digestTimezone: "Europe/Bucharest",
+      digestEmptyBehavior: "send",
+      quietHoursEnabled: true,
+      quietHoursStart: "23:00",
+      quietHoursEnd: "06:00",
+      quietHoursTimezone: "Europe/Bucharest",
+      quietHoursCriticalBypass: true,
+    })
+    const restoredIds = JSON.parse(recorder.settingsUpdate?.digestTargetIds as string) as number[]
+    expect(restoredIds).not.toEqual([1])
+    const restoredState = JSON.parse(recorder.settingsUpdate?.digestState as string) as Record<
+      string,
+      unknown
+    >
+    expect(Object.keys(restoredState)).toEqual([String(restoredIds[0])])
+    expect(restoredState[String(restoredIds[0])]).toEqual({ lastDigestKey: "2026-01-01" })
+
+    const restoredRankGoals = JSON.parse(recorder.settingsUpdate?.rankGoals as string) as Record<
+      string,
+      { targetRank: string }
+    >
+    const restoredTrackerIds = Object.keys(restoredRankGoals)
+    expect(restoredTrackerIds).not.toEqual(["1"])
+    expect(restoredRankGoals[restoredTrackerIds[0]]).toEqual({ targetRank: "Power User" })
+
+    const restoredRecruitment = JSON.parse(recorder.settingsUpdate?.recruitmentState as string) as {
+      desiredTrackerSlug: string
+      hiddenPathKeys: string[]
+      goalLinks: { goalTrackerSlug: string; routeId: string }[]
+    }
+    // Wishlist references are slugs, so the tracker-id remap above cannot break them.
+    expect(restoredRecruitment.desiredTrackerSlug).toBe("TorrentLeech")
+    expect(restoredRecruitment.hiddenPathKeys).toEqual(["tp:alpharatio:broadcasthenet"])
+    expect(restoredRecruitment.goalLinks[0]).toMatchObject({
+      goalTrackerSlug: "torrentleech",
+      routeId: "tp:torrentleech:broadcasthenet",
+    })
+  })
+})
+
+describe("POST /api/settings/backup/restore — v2 durable history", () => {
+  let recorder: TxRecorder
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(authenticate as ReturnType<typeof vi.fn>).mockResolvedValue({
+      encryptionKey: "ab".repeat(32),
+    })
+    ;(verifyPassword as ReturnType<typeof vi.fn>).mockResolvedValue(true)
+    ;(checkLockout as ReturnType<typeof vi.fn>).mockReturnValue(null)
+
+    const created = createTx()
+    recorder = created.recorder
+    ;(db.transaction as ReturnType<typeof vi.fn>).mockImplementation(
+      async (fn: (tx: unknown) => Promise<unknown>) => fn(created.tx)
+    )
+  })
+
+  it("restores delivery state and both checkpoint tables with remapped ids", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeV2BackupPayload(SALT_A, encryptAll(backupKey))
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(200)
+
+    const delivery = onlyInsert(recorder, "notification_delivery_state")
+    expect(delivery).toMatchObject({
+      eventType: "ratio_drop",
+      lastNotifiedAt: new Date(ISO),
+      snoozedUntil: new Date("2026-01-02T00:00:00.000Z"),
+    })
+    expect(delivery.targetId).toEqual(expect.any(Number))
+    expect(delivery.targetId).not.toBe(1)
+    expect(delivery.trackerId).toEqual(expect.any(Number))
+    expect(delivery.trackerId).not.toBe(1)
+
+    const trackerCheckpoint = onlyInsert(recorder, "tracker_daily_checkpoints")
+    expect(trackerCheckpoint).toMatchObject({
+      checkpointDate: "2026-01-01",
+      uploadedBytesEnd: 1000n,
+      downloadedBytesEnd: 500n,
+      bufferBytesEnd: 250n,
+      ratioEnd: 2,
+      seedbonusEnd: 100,
+      snapshotCount: 10,
+      trackerId: delivery.trackerId,
+    })
+
+    const torrentCheckpoint = onlyInsert(recorder, "torrent_daily_checkpoints")
+    expect(torrentCheckpoint).toMatchObject({
+      hash: "a".repeat(40),
+      name: "Torrent",
+      checkpointDate: "2026-01-01",
+      uploadedStart: 100n,
+      downloadedStart: 50n,
+    })
+    expect(torrentCheckpoint.clientId).toEqual(expect.any(Number))
+    expect(torrentCheckpoint.clientId).not.toBe(1)
+  })
+
+  it("remaps notification scope from source tracker ids", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeV2BackupPayload(SALT_A, encryptAll(backupKey))
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(200)
+
+    const delivery = onlyInsert(recorder, "notification_delivery_state")
+    const target = onlyInsert(recorder, "notification_targets")
+    expect(target.scope).toEqual([delivery.trackerId])
+  })
+
+  it("reports unavailable history for a v1 backup and writes no v2 rows", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeBackupPayload(SALT_A, encryptAll(backupKey))
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as Record<string, unknown>
+    expect(body.legacyHistoryUnavailable).toBe(true)
+    expect(body.history).toMatchObject({
+      version: 1,
+      notificationDeliveryState: "unavailable",
+      trackerDailyCheckpoints: "unavailable",
+      torrentDailyCheckpoints: "unavailable",
+    })
+
+    expect(
+      recorder.inserts.some(
+        (i) =>
+          (i.table as { __table?: string }).__table === "notification_delivery_state" ||
+          (i.table as { __table?: string }).__table === "tracker_daily_checkpoints" ||
+          (i.table as { __table?: string }).__table === "torrent_daily_checkpoints"
+      )
+    ).toBe(false)
+  })
+
+  it("rejects a v2 payload missing a history field before any delete", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeV2BackupPayload(SALT_A, encryptAll(backupKey)) as unknown as Record<
+      string,
+      unknown
+    >
+    delete payload.notificationDeliveryState
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(400)
+    expect(recorder.deletes).toHaveLength(0)
+    expect(stopScheduler).not.toHaveBeenCalled()
+  })
+
+  it("rejects a v1 payload that carries v2 history fields", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeV2BackupPayload(SALT_A, encryptAll(backupKey))
+    payload.manifest.version = 1
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(400)
+    expect(recorder.deletes).toHaveLength(0)
+  })
+
+  it("rejects a v2 checkpoint pointing at a missing tracker before mutation", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeV2BackupPayload(SALT_A, encryptAll(backupKey))
+    ;(payload.trackerDailyCheckpoints![0] as Record<string, unknown>).trackerId = 99
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(400)
+    expect(recorder.deletes).toHaveLength(0)
+    expect(stopScheduler).not.toHaveBeenCalled()
+  })
+
+  it("returns 503 and restarts the scheduler when the restore lock is busy", async () => {
+    const backupKey = await deriveKey(PASSWORD, SALT_A)
+    const payload = makeV2BackupPayload(SALT_A, encryptAll(backupKey))
+    mockCurrentSettings({ encryptionSalt: SALT_B })
+    ;(acquireRestoreLock as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new RestoreBusyError())
+
+    const res = await POST(makeRequest(payload, PASSWORD))
+    expect(res.status).toBe(503)
+    expect(recorder.deletes).toHaveLength(0)
+    expect(ensureSchedulerRunning).toHaveBeenCalledTimes(1)
   })
 })

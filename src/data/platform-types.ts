@@ -17,10 +17,53 @@ export const VALID_PLATFORM_TYPES = [
   "retrotoon",
   "tr4ker",
   "c411",
+  "mteam",
+  "portugas",
+  "carpt",
+  "v3x",
+  "apime",
   "animebytes",
   "luminance",
+  "czteam",
+  "teamhd",
+  "fileiplay",
+  "hdspace",
 ] as const
 export type PlatformType = (typeof VALID_PLATFORM_TYPES)[number]
+
+export const PLATFORM_LABELS: Record<PlatformType, string> = {
+  unit3d: "Unit3D",
+  gazelle: "Gazelle",
+  ggn: "GazelleGames",
+  nebulance: "Nebulance",
+  mam: "MAM",
+  avistaz: "AvistaZ",
+  digitalcore: "DigitalCore",
+  filelist: "FileList",
+  custom: "Custom",
+  btn: "BTN",
+  iptorrents: "IPTorrents",
+  torrentleech: "TorrentLeech",
+  hawke: "Hawke",
+  retrotoon: "RetroToon",
+  tr4ker: "Tr4ker",
+  c411: "C411",
+  mteam: "M-Team",
+  portugas: "Portugas",
+  carpt: "CarPT",
+  v3x: "V3X",
+  apime: "API /me",
+  animebytes: "AnimeBytes",
+  luminance: "Luminance",
+  czteam: "CZTeam",
+  teamhd: "TeamHD",
+  fileiplay: "FileIplay",
+  hdspace: "HD-Space",
+}
+
+export function platformTypeLabel(type: string): string {
+  return PLATFORM_LABELS[type as PlatformType] ?? type
+}
 
 export const MAM_BONUS_CAP = 99999
 
@@ -40,8 +83,17 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
   retrotoon: "/userdetails.php",
   tr4ker: "/api/me",
   c411: "/api/user/profile",
+  mteam: "/api/member/profile",
+  portugas: "/",
+  carpt: "/userdetails.php",
+  v3x: "/auth/me",
+  apime: "/api/me",
   animebytes: "/api/stats/personal",
   luminance: "/user.php",
+  czteam: "/userdetails.php",
+  teamhd: "/index.php",
+  fileiplay: "/profile",
+  hdspace: "/index.php?page=usercp",
 }
 
 /**
@@ -53,3 +105,5 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
 export type GazelleAuthStyle = "token" | "raw"
 export type Unit3dAuthStyle = "bearer" | "query"
 export type NebulanceAuthParam = "api_key" | "apikey"
+/** How an APIME site spells the bare key in its Authorization header. */
+export type HeaderAuthStyle = "raw" | "bearer"

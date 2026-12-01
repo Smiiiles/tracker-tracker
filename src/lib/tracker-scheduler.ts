@@ -7,7 +7,7 @@ import type { Agent as HttpAgent } from "node:http"
 
 import { and, desc, eq, isNotNull, isNull, lt, notInArray, sql } from "drizzle-orm"
 import cron, { type ScheduledTask } from "node-cron"
-import { registryHostname, trackerSiteFor } from "@/data/tracker-registry"
+import { registryEntryFor, registryHostname, trackerSiteFor } from "@/data/tracker-registry"
 import { pruneDismissedAlerts } from "@/lib/alert-pruning"
 import { pruneCoverageGaps } from "@/lib/app-liveness"
 import { decrypt } from "@/lib/crypto"
@@ -32,14 +32,20 @@ import {
   POLL_TICK_MINUTES,
 } from "@/lib/limits"
 import { log } from "@/lib/logger"
+import { readLoginDeadline } from "@/lib/login-deadline"
 import { isOutboundDisabled } from "@/lib/network"
 import { dispatchNotifications } from "@/lib/notifications/dispatch"
 import { maskUsername } from "@/lib/privacy"
+import { PROFILE_LOGIN_FIELD, profileLoginFromMeta } from "@/lib/profile-login"
+import { runProfileReads } from "@/lib/profile-reading/fetch"
+import { withPreservedProfileRead } from "@/lib/profile-reading/meta"
+import { withBackgroundRestoreGuard } from "@/lib/restore-lock"
 import { recordDatabaseSize } from "@/lib/server-data"
 import { pruneTrackerOutages, recordTrackerPollFailure } from "@/lib/tracker-outages"
 import { buildFetchOptions, getAdapter } from "@/lib/tracker-platforms"
 import {
   getPauseState,
+  isRestorePaused,
   isRetryablePollError,
   isRetryingPause,
   pauseRetryPickupAt,
@@ -52,6 +58,7 @@ import type {
   DigitalCorePlatformMeta,
   HawkePlatformMeta,
   MamPlatformMeta,
+  TrackerStats,
 } from "@/types/tracker-stats"
 
 // Platforms whose only platform alert is download-revoked, read from
@@ -105,6 +112,8 @@ const POLL_TRACKER_COLUMNS = {
   remoteUserId: trackers.remoteUserId,
   platformMeta: trackers.platformMeta,
   joinedAt: trackers.joinedAt,
+  profileReadingEnabled: trackers.profileReadingEnabled,
+  lastAccessAt: trackers.lastAccessAt,
   lastPolledAt: trackers.lastPolledAt,
   lastError: trackers.lastError,
   lastErrorAt: trackers.lastErrorAt,
@@ -144,6 +153,59 @@ async function pauseUnlinked(tracker: {
   }
 }
 
+interface LastAccessTracker {
+  platformType: string
+  profileReadingEnabled: boolean
+  platformMeta: string | null
+  lastAccessAt: string | null
+}
+
+type LastAccessMetaUpdates = {
+  lastAccessAt?: string
+  lastAccessSource: "detected" | "manual"
+  lastAccessField?: string
+  lastAccessUpdatedAt?: Date
+}
+
+/**
+ * The source follows the latest evidence, not the platform. An API value this
+ * poll returned wins. When it did not, an enabled UNIT3D profile read supplies
+ * "Last login" if that observation is at least as new as the stored date. With
+ * neither, the date is kept but marked manual so the card offers its button.
+ */
+function lastAccessMetaUpdates(
+  tracker: LastAccessTracker,
+  stats: Pick<TrackerStats, "lastAccessDate" | "lastAccessField">,
+  now: Date
+): LastAccessMetaUpdates {
+  const lastAccess = stats.lastAccessDate ? trackerDateStr(stats.lastAccessDate) : undefined
+  // An older date from the tracker never replaces a newer one, such as a login
+  // you marked today before the tracker's own field caught up.
+  if (lastAccess && tracker.lastAccessAt && lastAccess < tracker.lastAccessAt) {
+    return { lastAccessSource: "manual" }
+  }
+  if (lastAccess) {
+    return {
+      lastAccessAt: lastAccess,
+      lastAccessSource: "detected",
+      lastAccessField: stats.lastAccessField ?? "adapter",
+      lastAccessUpdatedAt: now,
+    }
+  }
+
+  const profileLogin = profileLoginFromMeta(tracker)
+  if (profileLogin && (!tracker.lastAccessAt || profileLogin.date >= tracker.lastAccessAt)) {
+    return {
+      lastAccessAt: profileLogin.date,
+      lastAccessSource: "detected",
+      lastAccessField: PROFILE_LOGIN_FIELD,
+      lastAccessUpdatedAt: profileLogin.fetchedAt ? new Date(profileLogin.fetchedAt) : now,
+    }
+  }
+
+  return { lastAccessSource: "manual" }
+}
+
 export async function pollTracker(
   trackerId: number,
   encryptionKey: Buffer,
@@ -168,6 +230,13 @@ export async function pollTracker(
     return false
   }
   if (site.entry.defunct) return false
+
+  // Its address came from a backup file and matches no registry entry, so only
+  // Resume, which clears this marker, may send the token there.
+  if (isRestorePaused(tracker)) {
+    log.info({ trackerId: tracker.id }, "Skipping a restored tracker that has not been resumed")
+    return false
+  }
 
   const timestamp = batchTimestamp ?? new Date()
 
@@ -220,12 +289,14 @@ export async function pollTracker(
       const joined = trackerDateStr(stats.joinedDate)
       if (joined) metaUpdates.joinedAt = joined
     }
-    if (stats.lastAccessDate) {
-      const lastAccess = trackerDateStr(stats.lastAccessDate)
-      if (lastAccess) metaUpdates.lastAccessAt = lastAccess
-    }
+    Object.assign(
+      metaUpdates,
+      lastAccessMetaUpdates({ ...tracker, platformType: site.platform }, stats, timestamp)
+    )
     if (stats.platformMeta) {
-      metaUpdates.platformMeta = JSON.stringify(stats.platformMeta)
+      metaUpdates.platformMeta = JSON.stringify(
+        withPreservedProfileRead(stats.platformMeta, tracker.platformMeta)
+      )
     }
     if (stats.avatarUrl) {
       metaUpdates.avatarRemoteUrl = stats.avatarUrl
@@ -320,6 +391,12 @@ export async function pollTracker(
         ? (stats.platformMeta as C411PlatformMeta | HawkePlatformMeta | undefined)
         : undefined
 
+      const loginDeadline = readLoginDeadline({
+        lastAccessAt: tracker.lastAccessAt,
+        intervalDays: registryEntryFor(tracker)?.rules?.loginIntervalDays,
+        now: timestamp,
+      })
+
       await dispatchNotifications(
         {
           trackerId: tracker.id,
@@ -341,6 +418,9 @@ export async function pollTracker(
           trackerIsActive: tracker.isActive,
           trackerPausedAt: null,
           trackerJoinedAt: tracker.joinedAt ?? null,
+          trackerRegistrySlug: tracker.registrySlug ?? null,
+          loginDueInDays:
+            loginDeadline.dueInDays ?? (loginDeadline.overdueDays !== null ? 0 : null),
           minimumRatio: resolveRequiredRatio(stats.requiredRatio, tracker) ?? undefined,
           platformContext:
             site.platform === "mam"
@@ -634,8 +714,26 @@ export async function pollAllTrackers(encryptionKey: Buffer): Promise<void> {
     .where(eq(trackers.isActive, true))
 
   const now = Date.now()
+  const nowDate = new Date(now)
+
+  // P49 runs on its own 24-hour gate, before the overdue check returns early.
+  // It is a separate request pass and never piggybacks on a tracker poll.
+  try {
+    await runProfileReads(encryptionKey, nowDate)
+  } catch (error) {
+    log.error(error, "Profile reading cycle failed")
+  }
 
   const overdue = allTrackers.filter((tracker) => {
+    // A restore marker is not a failure pause: it has no backoff retry, because
+    // the address it guards was never proved to be the tracker's own.
+    if (isRestorePaused(tracker)) {
+      log.debug(
+        { trackerId: tracker.id, tracker: tracker.name },
+        "skipping a restored tracker that has not been resumed"
+      )
+      return false
+    }
     const pause = getPauseState(tracker)
     if (pause.isPaused) {
       const pickupAt = isRetryingPause(tracker)
@@ -784,10 +882,13 @@ export function startTrackerPolling(encryptionKey: Buffer): void {
 
   setSchedulerKey(encryptionKey)
 
-  // Poll immediately on start, don't wait for first 5-minute tick
-  pollAllTrackers(encryptionKey).catch((error) => {
-    log.error(error, "Initial poll error")
-  })
+  // Poll immediately on start, don't wait for first 5-minute tick. The guard
+  // matters if another instance is restoring while this process boots.
+  withBackgroundRestoreGuard("tracker-initial-poll", () => pollAllTrackers(encryptionKey)).catch(
+    (error) => {
+      log.error(error, "Initial poll error")
+    }
+  )
 
   // Then check every 5 minutes for overdue trackers. The latch below is only
   // released by the finally, so the await is bounded: a cycle whose promise
@@ -796,7 +897,9 @@ export function startTrackerPolling(encryptionKey: Buffer): void {
     if (getPollInFlight()) return
     setPollInFlight(true)
     try {
-      await withCycleDeadline(pollAllTrackers(encryptionKey), POLL_CYCLE_DEADLINE_MS, "poll cycle")
+      await withBackgroundRestoreGuard("tracker-poll", () =>
+        withCycleDeadline(pollAllTrackers(encryptionKey), POLL_CYCLE_DEADLINE_MS, "poll cycle")
+      )
     } catch (error) {
       log.error(error, "Scheduler error")
     } finally {

@@ -106,8 +106,15 @@ function DashboardSettingsSheet({
             disabled={!dashSettings.loaded}
           />
           <Toggle
+            label="Show What's next"
+            description="Show the What's next panel below the fleet totals, with promotion, login and ratio items for the next 14 days."
+            checked={dashSettings.settings.showWhatsNext}
+            onChange={(checked) => dashSettings.update("showWhatsNext", checked)}
+            disabled={!dashSettings.loaded}
+          />
+          <Toggle
             label="Show health indicators"
-            description="Display the breathing pulse dot on each tracker card showing connection status."
+            description="Show a status dot on each tracker card."
             checked={dashSettings.settings.showHealthIndicators}
             onChange={(checked) => dashSettings.update("showHealthIndicators", checked)}
             disabled={!dashSettings.loaded}
@@ -120,10 +127,10 @@ function DashboardSettingsSheet({
             disabled={!dashSettings.loaded}
           />
           <Toggle
-            label="Show rank stacks"
-            description="Display each tracker's class ladder as a stack, lit up to your current class."
-            checked={dashSettings.settings.showRankStacks}
-            onChange={(checked) => dashSettings.update("showRankStacks", checked)}
+            label="Record login when opening a tracker site"
+            description="For trackers whose login the app cannot detect, opening the site from a card records today's login. A 10-second Undo stays on the card."
+            checked={dashSettings.settings.markLoginOnSiteOpen}
+            onChange={(checked) => dashSettings.update("markLoginOnSiteOpen", checked)}
             disabled={!dashSettings.loaded}
           />
         </div>
@@ -133,13 +140,6 @@ function DashboardSettingsSheet({
         {/* Chart Visibility & Order */}
         <div className="flex flex-col gap-4">
           <H2>Charts</H2>
-          <Toggle
-            label="Enable 3D charts"
-            description="Render the Upload Landscape and Torrent Library charts in 3D, which requires WebGL. Turn off to use flat 2D equivalents instead."
-            checked={dashSettings.settings.enable3DCharts}
-            onChange={(checked) => dashSettings.update("enable3DCharts", checked)}
-            disabled={!dashSettings.loaded}
-          />
           <Toggle
             label="Show downtime bands"
             description="Shade the background of time-series charts over ranges where nothing was being collected, so a flat stretch reads as missing data rather than a real zero. Ranges with no record are left blank."

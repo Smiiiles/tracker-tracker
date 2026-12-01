@@ -2,6 +2,8 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const GiB = 1024 ** 3
+
 export const myanonamouse: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "myanonamouse",
@@ -30,9 +32,38 @@ export const myanonamouse: TrackerRegistryEntry = {
   statusPageUrl: "https://status.myanonamouse.net/",
 
   // ── Community ───────────────────────────────────────────────────────
+  rankProgression: "mixed",
+  rankRequirementsSource: {
+    url: "https://www.myanonamouse.net/",
+    title: "MyAnonaMouse FAQ: member and staff classes",
+    accessedAt: "2026-11-11",
+    sourceLastModified: null,
+    verification: "published",
+    note: "Read off the site's FAQ by the owner on 2026-11-11 while logged in. Power User promotion is automatic within 15 minutes, and a ratio below 2.0 demotes again.",
+  },
+  rankUnresolved: [
+    "No earned ladder class is missing structured thresholds: User and Power User are the only stat-earned classes with published numbers.",
+  ],
   userClasses: [
-    { name: "Mouse", requirements: "Ratio below 1.0 (auto-demotion)", outsideLadder: "below" },
-    { name: "User", requirements: "Ratio above 1.0" },
+    { name: "Mouse", requirements: "Automatic demotion when the overall ratio drops below 1.0" },
+    {
+      name: "User",
+      requirements: "Ratio above 1.0",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "mam-user-ratio",
+            metric: "accountRatio",
+            comparison: "gt",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio above 1.0",
+          },
+        ],
+      },
+    },
     {
       name: "Power User",
       requirements: "4 weeks membership, 25 GB uploaded, 2.0 ratio",
@@ -40,6 +71,38 @@ export const myanonamouse: TrackerRegistryEntry = {
         { type: "custom", label: "Other Torrent Sites access" },
         { type: "custom", label: "Invites section: 6 months + 1 TiB" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "mam-power-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 28,
+            scope: "account",
+            label: "At least 4 weeks registered",
+          },
+          {
+            kind: "numeric",
+            id: "mam-power-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 25 * GiB,
+            scope: "account",
+            label: "At least 25 GiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "mam-power-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 2.0,
+            scope: "account",
+            label: "Ratio at least 2.0",
+          },
+        ],
+      },
     },
     { name: "Star", requirements: "Donor", outsideLadder: "above" },
     {
@@ -55,7 +118,7 @@ export const myanonamouse: TrackerRegistryEntry = {
     },
     {
       name: "Elite",
-      requirements: "Staff-selected, immune to auto-demotion",
+      requirements: "Recognised by staff for something special",
       outsideLadder: "above",
     },
     { name: "Supporter", requirements: "Continuous supporter", outsideLadder: "above" },

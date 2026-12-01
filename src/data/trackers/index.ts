@@ -16,29 +16,36 @@ export * from "./bibliotik"
 export * from "./blutopia"
 export * from "./broadcasthenet"
 export * from "./c411"
+export * from "./carpt"
 export * from "./cathoderaytube"
 export * from "./cinemageddon"
 export * from "./cinemaz"
 export * from "./concertos"
+export * from "./czteam"
 export * from "./darkpeers"
 export * from "./digitalcore"
 export * from "./dreadvault"
 export * from "./empornium"
 export * from "./exoticaz"
 export * from "./fearnopeer"
+export * from "./fileiplay"
 export * from "./filelist"
 export * from "./gazellegames"
 export * from "./greatposterwall"
 export * from "./hawkeuno"
 export * from "./hdbits"
+export * from "./hdspace"
 export * from "./hdtorrents"
 export * from "./infinityhd"
 export * from "./iptorrents"
+export * from "./latteam"
 export * from "./lst"
 export * from "./luminarr"
 export * from "./morethantv"
+export * from "./mteam"
 export * from "./myanonamouse"
 export * from "./nebulance"
+export * from "./nordicq"
 export * from "./oldtoons"
 export * from "./onlyencodes"
 export * from "./orpheus"
@@ -49,6 +56,7 @@ export * from "./privatehd"
 export * from "./racing4everyone"
 export * from "./redacted"
 export * from "./reelflix"
+export * from "./retroflix"
 export * from "./retromoviesclub"
 export * from "./retrotoon"
 export * from "./rockethd"
@@ -56,12 +64,15 @@ export * from "./secretcinema"
 export * from "./seedcore"
 export * from "./seedpool"
 export * from "./skipthecommercials"
+export * from "./speedapp"
 export * from "./sportscult"
+export * from "./teamhd"
 export * from "./torrentleech"
 export * from "./tr4ker"
 export * from "./tvvault"
 export * from "./uhdbits"
 export * from "./uploadcx"
+export * from "./v3x"
 export * from "./yuscene"
 export * from "./zenith"
 
@@ -79,29 +90,36 @@ import { bibliotik } from "./bibliotik"
 import { blutopia } from "./blutopia"
 import { broadcasthenet } from "./broadcasthenet"
 import { c411 } from "./c411"
+import { carpt } from "./carpt"
 import { cathoderaytube } from "./cathoderaytube"
 import { cinemageddon } from "./cinemageddon"
 import { cinemaz } from "./cinemaz"
 import { concertos } from "./concertos"
+import { czteam } from "./czteam"
 import { darkpeers } from "./darkpeers"
 import { digitalcore } from "./digitalcore"
 import { dreadvault } from "./dreadvault"
 import { empornium } from "./empornium"
 import { exoticaz } from "./exoticaz"
 import { fearnopeer } from "./fearnopeer"
+import { fileiplay } from "./fileiplay"
 import { filelist } from "./filelist"
 import { gazellegames } from "./gazellegames"
 import { greatposterwall } from "./greatposterwall"
 import { hawkeuno } from "./hawkeuno"
 import { hdbits } from "./hdbits"
+import { hdspace } from "./hdspace"
 import { hdtorrents } from "./hdtorrents"
 import { infinityhd } from "./infinityhd"
 import { iptorrents } from "./iptorrents"
+import { latteam } from "./latteam"
 import { lst } from "./lst"
 import { luminarr } from "./luminarr"
 import { morethantv } from "./morethantv"
+import { mteam } from "./mteam"
 import { myanonamouse } from "./myanonamouse"
 import { nebulance } from "./nebulance"
+import { nordicq } from "./nordicq"
 import { oldtoons } from "./oldtoons"
 import { onlyencodes } from "./onlyencodes"
 import { orpheus } from "./orpheus"
@@ -112,6 +130,7 @@ import { privatehd } from "./privatehd"
 import { racing4everyone } from "./racing4everyone"
 import { redacted } from "./redacted"
 import { reelflix } from "./reelflix"
+import { retroflix } from "./retroflix"
 import { retromoviesclub } from "./retromoviesclub"
 import { retrotoon } from "./retrotoon"
 import { rockethd } from "./rockethd"
@@ -119,12 +138,15 @@ import { secretcinema } from "./secretcinema"
 import { seedcore } from "./seedcore"
 import { seedpool } from "./seedpool"
 import { skipthecommercials } from "./skipthecommercials"
+import { speedapp } from "./speedapp"
 import { sportscult } from "./sportscult"
+import { teamhd } from "./teamhd"
 import { torrentleech } from "./torrentleech"
 import { tr4ker } from "./tr4ker"
 import { tvvault } from "./tvvault"
 import { uhdbits } from "./uhdbits"
 import { uploadcx } from "./uploadcx"
+import { v3x } from "./v3x"
 import { yuscene } from "./yuscene"
 import { zenith } from "./zenith"
 
@@ -145,27 +167,34 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   c411,
   cathoderaytube,
   cinemageddon,
+  carpt,
   cinemaz,
   concertos,
+  czteam,
   darkpeers,
   digitalcore,
   dreadvault,
   empornium,
   exoticaz,
   fearnopeer,
+  fileiplay,
   filelist,
   gazellegames,
   greatposterwall,
   hawkeuno,
   hdbits,
+  hdspace,
   hdtorrents,
   infinityhd,
   iptorrents,
+  latteam,
   lst,
   luminarr,
   morethantv,
+  mteam,
   myanonamouse,
   nebulance,
+  nordicq,
   oldtoons,
   onlyencodes,
   orpheus,
@@ -176,6 +205,7 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   racing4everyone,
   redacted,
   reelflix,
+  retroflix,
   retromoviesclub,
   retrotoon,
   rockethd,
@@ -183,12 +213,15 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   seedcore,
   seedpool,
   skipthecommercials,
+  speedapp,
   sportscult,
+  teamhd,
   torrentleech,
   tr4ker,
   tvvault,
   uhdbits,
   uploadcx,
+  v3x,
   yuscene,
   zenith,
 ]

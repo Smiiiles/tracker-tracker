@@ -81,6 +81,7 @@ import { parseTorrentTags } from "@/lib/fleet"
 import { formatCount, localDateStr } from "@/lib/formatters"
 import { log } from "@/lib/logger"
 import { isOutboundDisabled } from "@/lib/network"
+import { withBackgroundRestoreGuard } from "@/lib/restore-lock"
 import { announceHostKeySet, createTrackedTorrentPredicate } from "@/lib/tracker-matching"
 import { clearUptimeAccumulator, flushCompletedBuckets, recordHeartbeat } from "@/lib/uptime"
 
@@ -460,8 +461,15 @@ export async function deepPollClient(
     else log.debug(syncMsg)
 
     // Write daily torrent checkpoints for "Movers & Shakers". First-seen-today wins.
+    //
+    // These must cover the same list we cache, not the tag-only stats list.
+    // computeTodayAtAGlance joins cached torrents to these start values, so a
+    // torrent that matched only by announce host would otherwise have no start
+    // value and be dropped from both top lists (issue: a 522 GiB seedpool
+    // torrent missing while untagged). Tag stats and fleet totals still read
+    // the narrow list above.
     const checkpointDate = localDateStr()
-    const checkpointable = torrents.filter(
+    const checkpointable = cacheable.filter(
       (t) => t.uploaded != null && t.downloaded != null && t.hash && t.name
     )
     if (checkpointable.length > 0) {
@@ -688,11 +696,16 @@ export function startClientScheduler(encryptionKey: Buffer): void {
   // already happened synchronously by the time the call returns.
   if (getHeartbeatTask() || getDeepPollTask()) void stopClientScheduler()
 
-  // Run both immediately on start
-  heartbeatAllClients(encryptionKey).catch((error) => {
+  // Run both immediately on start, guarded against a restore in another
+  // instance.
+  withBackgroundRestoreGuard("client-initial-heartbeat", () =>
+    heartbeatAllClients(encryptionKey)
+  ).catch((error) => {
     log.error(error, "Initial heartbeat error")
   })
-  deepPollAllClients(encryptionKey).catch((error) => {
+  withBackgroundRestoreGuard("client-initial-deep-poll", () =>
+    deepPollAllClients(encryptionKey)
+  ).catch((error) => {
     log.error(error, "Initial deep poll error")
   })
 
@@ -702,8 +715,10 @@ export function startClientScheduler(encryptionKey: Buffer): void {
     if (g.__heartbeatInFlight) return
     g.__heartbeatInFlight = true
     try {
-      await heartbeatAllClients(encryptionKey)
-      await flushCompletedBuckets()
+      await withBackgroundRestoreGuard("client-heartbeat", async () => {
+        await heartbeatAllClients(encryptionKey)
+        await flushCompletedBuckets()
+      })
       // Without this stamp app_liveness stays empty, and the outage route draws
       // neither app nor tracker bands.
       await touchAppLiveness()
@@ -720,24 +735,26 @@ export function startClientScheduler(encryptionKey: Buffer): void {
     if (g.__deepPollInFlight) return
     g.__deepPollInFlight = true
     try {
-      await deepPollAllClients(encryptionKey)
-      // Prune client snapshots + uptime buckets at most once per hour
-      const now = Date.now()
-      if (now - (g.__lastPruneAt ?? 0) >= PRUNE_INTERVAL_MS) {
-        const [settings] = await db
-          .select({ retention: appSettings.snapshotRetentionDays })
-          .from(appSettings)
-          .limit(1)
-        // NULL retention means keep forever and is also the never-configured
-        // default (see db/schema.ts). No configured value, no delete.
-        const retentionDays = settings?.retention ?? null
-        if (retentionDays !== null && retentionDays > 0) {
-          const cutoff = new Date(now - retentionDays * 24 * 60 * 60 * 1000)
-          await db.delete(clientSnapshots).where(lt(clientSnapshots.polledAt, cutoff))
-          await db.delete(clientUptimeBuckets).where(lt(clientUptimeBuckets.bucketTs, cutoff))
+      await withBackgroundRestoreGuard("client-deep-poll", async () => {
+        await deepPollAllClients(encryptionKey)
+        // Prune client snapshots + uptime buckets at most once per hour
+        const now = Date.now()
+        if (now - (g.__lastPruneAt ?? 0) >= PRUNE_INTERVAL_MS) {
+          const [settings] = await db
+            .select({ retention: appSettings.snapshotRetentionDays })
+            .from(appSettings)
+            .limit(1)
+          // NULL retention means keep forever and is also the never-configured
+          // default (see db/schema.ts). No configured value, no delete.
+          const retentionDays = settings?.retention ?? null
+          if (retentionDays !== null && retentionDays > 0) {
+            const cutoff = new Date(now - retentionDays * 24 * 60 * 60 * 1000)
+            await db.delete(clientSnapshots).where(lt(clientSnapshots.polledAt, cutoff))
+            await db.delete(clientUptimeBuckets).where(lt(clientUptimeBuckets.bucketTs, cutoff))
+          }
+          g.__lastPruneAt = now
         }
-        g.__lastPruneAt = now
-      }
+      })
     } catch (error) {
       log.error(error, "Client deep poll error")
     } finally {

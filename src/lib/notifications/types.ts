@@ -1,7 +1,14 @@
 // src/lib/notifications/types.ts
 
-export const SUPPORTED_NOTIFICATION_TYPES = ["discord"] as const
-export const VALID_NOTIFICATION_TYPES = ["discord", "gotify", "telegram", "slack", "email"] as const
+export const SUPPORTED_NOTIFICATION_TYPES = ["discord", "telegram", "ntfy"] as const
+export const VALID_NOTIFICATION_TYPES = [
+  "discord",
+  "gotify",
+  "telegram",
+  "ntfy",
+  "slack",
+  "email",
+] as const
 export type NotificationTargetType = (typeof VALID_NOTIFICATION_TYPES)[number]
 
 export const VALID_EVENT_TYPES = [
@@ -13,6 +20,9 @@ export const VALID_EVENT_TYPES = [
   "ratio_danger",
   "zero_seeding",
   "rank_change",
+  "target_reached",
+  "ratio_near_danger",
+  "login_due",
   "anniversary",
   "bonus_cap",
   "vip_expiring",
@@ -41,6 +51,14 @@ export interface TelegramConfig {
   botToken: string
   chatId: string
 }
+
+export interface NtfyConfig {
+  serverUrl: string
+  topic: string
+  authToken?: string
+  /** Explicit per-target opt-in for a homelab/private ntfy server. */
+  allowPrivateNetwork?: boolean
+}
 export interface SlackConfig {
   webhookUrl: string
 }
@@ -54,7 +72,7 @@ export interface EmailConfig {
 }
 
 export type NotificationConfig =
-  DiscordConfig | GotifyConfig | TelegramConfig | SlackConfig | EmailConfig
+  DiscordConfig | GotifyConfig | TelegramConfig | NtfyConfig | SlackConfig | EmailConfig
 
 export interface SnapshotContext {
   trackerId: number
@@ -76,6 +94,14 @@ export interface SnapshotContext {
   trackerIsActive: boolean
   trackerPausedAt: string | null
   trackerJoinedAt: string | null
+  /** Registry slug, used to resolve the saved target's ladder position. */
+  trackerRegistrySlug?: string | null
+  /** Calendar days until the login deadline; 0 means overdue or due today. */
+  loginDueInDays?: number | null
+  /** Current and previous polls against the saved target, when one exists. */
+  targetReached?: boolean | null
+  previousTargetReached?: boolean | null
+  targetRank?: string | null
   // The effective requirement: live requiredRatio when the adapter reports
   // one, registry minimumRatio otherwise (resolveRequiredRatio).
   minimumRatio: number | undefined
@@ -117,12 +143,31 @@ export function isDiscordConfig(config: NotificationConfig): config is DiscordCo
   return "webhookUrl" in config && typeof config.webhookUrl === "string"
 }
 
+export function isTelegramConfig(config: NotificationConfig): config is TelegramConfig {
+  return (
+    "botToken" in config &&
+    "chatId" in config &&
+    typeof config.botToken === "string" &&
+    typeof config.chatId === "string"
+  )
+}
+
+export function isNtfyConfig(config: NotificationConfig): config is NtfyConfig {
+  return (
+    "serverUrl" in config &&
+    "topic" in config &&
+    typeof config.serverUrl === "string" &&
+    typeof config.topic === "string"
+  )
+}
+
 export function isNotificationConfig(value: unknown): value is NotificationConfig {
   if (!value || typeof value !== "object") return false
   const obj = value as Record<string, unknown>
   if (typeof obj.webhookUrl === "string") return true
   if (typeof obj.serverUrl === "string" && typeof obj.appToken === "string") return true
   if (typeof obj.botToken === "string" && typeof obj.chatId === "string") return true
+  if (typeof obj.serverUrl === "string" && typeof obj.topic === "string") return true
   if (
     typeof obj.host === "string" &&
     typeof obj.port === "number" &&
@@ -147,6 +192,7 @@ export const NOTIFY_TOGGLE_KEYS = [
   "notifyRatioDanger",
   "notifyZeroSeeding",
   "notifyRankChange",
+  "notifyLoginDue",
   "notifyAnniversary",
   "notifyBonusCap",
   "notifyVipExpiring",
@@ -154,6 +200,10 @@ export const NOTIFY_TOGGLE_KEYS = [
   "notifyActiveHnrs",
   "notifyDownloadDisabled",
 ] as const
+
+// Telegram bot tokens look like 123456:ABC-DEF...; reject whitespace and
+// obviously malformed values without echoing them.
+export const TELEGRAM_BOT_TOKEN_RE = /^\d{5,}:[A-Za-z0-9_-]{20,}$/
 
 // Discord webhook URL pattern
 export const DISCORD_WEBHOOK_RE = /^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w-]+$/

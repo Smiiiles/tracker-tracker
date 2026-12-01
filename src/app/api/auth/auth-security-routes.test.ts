@@ -161,6 +161,7 @@ describe("auth abuse defenses", () => {
     expect(createSession).not.toHaveBeenCalled()
     expect(startScheduler).not.toHaveBeenCalled()
     expect(resetFailedAttempts).not.toHaveBeenCalled()
+    expect(createPendingToken).toHaveBeenCalledWith("61".repeat(32), "fp-of-the-current-row")
   })
 
   it("rejects invalid TOTP codes and records the failed attempt", async () => {

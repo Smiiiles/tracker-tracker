@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "baseline": "0000_baseline",
+  "migrations": [
+    {
+      "version": "0000_baseline",
+      "file": "0000_baseline.sql",
+      "sha256": "59b382583d2a70edf5b1b2ca8488408f3eb83582ea4a4eb6aec501f72e0e9815"
+    },
+    {
+      "version": "0001_digest_settings",
+      "file": "0001_digest_settings.sql",
+      "sha256": "a24cf5f971b5832ee48fb3a26db222c8d6e10131e0ed96f034990c95de2760ae"
+    },
+    {
+      "version": "0002_quiet_hours",
+      "file": "0002_quiet_hours.sql",
+      "sha256": "509584c5afd694e9ee18937a9495c081df2874f121ebd46ebe12dfa032e9ae47"
+    },
+    {
+      "version": "0003_rank_goals",
+      "file": "0003_rank_goals.sql",
+      "sha256": "d4144b75bd0ac2bbbd2a632d9fb0622d0e0325d451444f0b57641e958702fd24"
+    },
+    {
+      "version": "0004_prowlarr",
+      "file": "0004_prowlarr.sql",
+      "sha256": "1c0b75faffbd125b91c57a4448e866afea57d558abe242cb6c579b19712347a0"
+    },
+    {
+      "version": "0005_integration_tokens",
+      "file": "0005_integration_tokens.sql",
+      "sha256": "f40d34f85c6c4b16659f6bd13d7c00a1315c66647ee04999c6f8065780c60300"
+    },
+    {
+      "version": "0006_recruitment_state",
+      "file": "0006_recruitment_state.sql",
+      "sha256": "2791bfe2d4142764d254ce6d67a23d11b34c8b275cc49c0fdd18e42a2e9da4c2"
+    },
+    {
+      "version": "0007_last_access_source",
+      "file": "0007_last_access_source.sql",
+      "sha256": "b04bf20b569cf2f38c73ae4e717d61a4c598af8efe58b94d092b126d972c6ab6"
+    },
+    {
+      "version": "0008_profile_reading",
+      "file": "0008_profile_reading.sql",
+      "sha256": "8613751fb2f38aedd02774899336e568d3d1fc7cc5468d0a7c30fc919f3b5d7f"
+    },
+    {
+      "version": "0009_notify_login_due",
+      "file": "0009_notify_login_due.sql",
+      "sha256": "38f75f830ec8fd633f111147859a2a297f1cb51f3c4008fd704569822bcc4af8"
+    },
+    {
+      "version": "0010_last_access_provenance",
+      "file": "0010_last_access_provenance.sql",
+      "sha256": "97421a6894aac9d0a50246d548505d8774e03f81b28059a787788b312d5be316"
+    },
+    {
+      "version": "0011_prowlarr_monitoring",
+      "file": "0011_prowlarr_monitoring.sql",
+      "sha256": "b431def2656acd77301e3895ca3e71aafacc0b6898ce93b5f212685bd3c157a2"
+    }
+  ]
+}

@@ -2,11 +2,11 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import { H3, Paragraph } from "@typography"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { AddTrackerDialog } from "@/components/AddTrackerDialog"
-import { Button, Card } from "@/components/ui"
+import { Button } from "@/components/ui"
+import { PlusIcon } from "@/components/ui/Icons"
 import { useHeldTrackerSlugs } from "@/hooks/useHeldTrackerSlugs"
 import { trackerQueryOptions } from "@/lib/query-options"
 import type { TrackerSummary } from "@/types/api"
@@ -36,31 +36,33 @@ function DashboardEmptyState({ onAdded }: DashboardEmptyStateProps) {
   const { data: archived = false } = useQuery({ ...trackerQueryOptions, select: hasRows })
 
   return (
-    <div className="max-w-2xl mx-auto pt-12 pb-12">
-      <Card elevation="raised" className="flex flex-col items-center gap-4 py-10">
-        {archived ? (
-          <div className="text-center flex flex-col gap-2">
-            <H3>All your trackers are archived</H3>
-            <Paragraph>
-              Archived trackers aren't polled. Find them under Show Archived in the sidebar and
-              reactivate one from its settings, or add a new tracker.
-            </Paragraph>
+    <div className="mx-auto max-w-2xl pt-12 pb-12">
+      <div className="border border-border bg-raised">
+        <div className="border-b border-border px-6 py-6">
+          <h1 className="font-cond text-4xl font-semibold leading-none text-primary">
+            Account register
+          </h1>
+          <p className="mt-2 font-mono text-xs text-secondary">
+            {archived
+              ? "All your trackers are archived."
+              : "No trackers yet - the register begins with one account."}
+          </p>
+        </div>
+        <div className="flex flex-col gap-4 px-6 py-6">
+          <p className="max-w-prose text-xs leading-relaxed text-secondary">
+            {archived
+              ? "Archived trackers aren't polled. Find them under Show Archived in the sidebar and reactivate one from its settings, or add a new tracker."
+              : "Add a private tracker account to record ratio, buffer, seeding, and rank. The first line appears here after the first poll."}
+          </p>
+          <div className="flex items-center gap-3">
+            <Button size="sm" onClick={() => setShowAddDialog(true)}>
+              <PlusIcon width="13" height="13" />
+              {archived ? "Add tracker" : "Add first tracker"}
+            </Button>
+            <span className="font-mono text-xs text-muted">Credentials stay on this server.</span>
           </div>
-        ) : (
-          <div className="text-center flex flex-col gap-2">
-            <H3>No trackers added yet</H3>
-            <Paragraph>
-              Add one of your private tracker accounts to start recording ratio, buffer, and rank.
-              Stats show up here after the first poll.
-            </Paragraph>
-          </div>
-        )}
-        <Button
-          size="sm"
-          onClick={() => setShowAddDialog(true)}
-          text={archived ? "Add Tracker" : "Add First Tracker"}
-        />
-      </Card>
+        </div>
+      </div>
 
       <AddTrackerDialog
         open={showAddDialog}

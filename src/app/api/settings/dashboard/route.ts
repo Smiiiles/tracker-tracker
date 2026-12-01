@@ -48,15 +48,15 @@ export async function PUT(request: Request) {
   }
 
   // The allowlist is derived from the defaults rather than written out key by key. A
-  // hand-maintained list silently drops any field added to DashboardSettings later, which is
-  // exactly what happened to enable3DCharts. The PUT looked like it worked because the client
-  // updates optimistically, and the value only vanished on reload. Comparing against the
-  // default's type keeps the same validation the explicit branches did.
+  // hand-maintained list silently drops any field added to DashboardSettings later: the PUT
+  // looks like it worked because the client updates optimistically, and the value only
+  // vanishes on reload. Comparing against the default's type keeps the same validation the
+  // explicit branches did. Keys that are no longer settings are ignored.
   const merged: DashboardSettings = parseSettings(row.dashboardSettings)
   for (const key of Object.keys(DEFAULTS) as (keyof DashboardSettings)[]) {
     const value = body[key]
     if (typeof value === typeof DEFAULTS[key]) {
-      merged[key] = value as DashboardSettings[typeof key]
+      ;(merged as unknown as Record<string, unknown>)[key] = value
     }
   }
 

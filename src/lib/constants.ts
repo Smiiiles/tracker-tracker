@@ -1,4 +1,4 @@
-// src/lib/constants.ts
+﻿// src/lib/constants.ts
 //
 // Available: DEFAULT_LOG_FILE, DOCS_URL, DOCS, DocsEntry, USE_PROXY_DESCRIPTION
 
@@ -30,7 +30,7 @@ export const DOCS = {
 } as const satisfies Record<string, DocsEntry>
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────
-export const DEFAULT_TRACKER_COLOR = "#00d4ff"
+export const DEFAULT_TRACKER_COLOR = "#9e3f1f"
 
 // The Use proxy toggle's description while the proxy can be used, in Add Tracker
 // and in the tracker settings sheet.

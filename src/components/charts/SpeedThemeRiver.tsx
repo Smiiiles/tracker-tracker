@@ -97,10 +97,7 @@ function buildOption(snapshots: FleetSnapshot[]): EChartsOption {
         data: riverData,
         label: { show: false },
         emphasis: {
-          itemStyle: {
-            shadowBlur: 20,
-            shadowColor: "rgba(0, 0, 0, 0.4)",
-          },
+          itemStyle: {},
         },
       },
     ],

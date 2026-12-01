@@ -50,6 +50,8 @@ export interface TrackerHtmlRequest {
    * which sends the app User-Agent and no navigation headers.
    */
   userAgent?: string
+  /** Overrides the Accept header; JSON APIs on cookie auth need application/json. */
+  accept?: string
   proxyAgent?: FetchOptions["proxyAgent"]
   /**
    * When set, redirects are followed rather than treated as an expired session.
@@ -58,8 +60,12 @@ export interface TrackerHtmlRequest {
   followRedirects?: { loginPattern: RegExp; maxHops?: number }
 }
 
-function buildHtmlHeaders(cookies: string, userAgent?: string): Record<string, string> {
-  const headers = { Cookie: cookies, Accept: ACCEPT_HTML, "Accept-Language": "en-US,en;q=0.9" }
+function buildHtmlHeaders(
+  cookies: string,
+  userAgent?: string,
+  accept: string = ACCEPT_HTML
+): Record<string, string> {
+  const headers = { Cookie: cookies, Accept: accept, "Accept-Language": "en-US,en;q=0.9" }
   return userAgent
     ? { ...headers, "User-Agent": userAgent, ...NAVIGATION_HEADERS }
     : withDefaultUserAgent(headers)
@@ -233,9 +239,17 @@ async function followRedirectChain(
  */
 export async function fetchTrackerHtml(request: TrackerHtmlRequest): Promise<string> {
   assertOutboundAllowed()
-  const { url, cookies, label, sessionExpiredMessage, userAgent, proxyAgent, followRedirects } =
-    request
-  const headers = buildHtmlHeaders(cookies, userAgent)
+  const {
+    url,
+    cookies,
+    label,
+    sessionExpiredMessage,
+    userAgent,
+    accept,
+    proxyAgent,
+    followRedirects,
+  } = request
+  const headers = buildHtmlHeaders(cookies, userAgent, accept)
 
   const fetcher: HtmlFetcher = proxyAgent
     ? (target) => getHtmlViaProxy(target, headers, proxyAgent)

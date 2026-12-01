@@ -45,6 +45,7 @@ describe("fetchTrackerHtml - headers", () => {
     expect(headers?.DNT).toBe("1")
 
     await fetchTrackerHtml(BASE)
+    // Our own session sends the app's User-Agent, but never navigation headers.
     expect(headers?.["User-Agent"]).toBe(DEFAULT_USER_AGENT)
     expect(headers?.["Sec-Fetch-Mode"]).toBeUndefined()
     expect(headers?.DNT).toBeUndefined()

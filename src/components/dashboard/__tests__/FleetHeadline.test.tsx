@@ -2,9 +2,7 @@
 
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
-import { CHART_THEME } from "@/components/charts/lib/theme"
 import { FleetHeadline } from "@/components/dashboard/FleetHeadline"
-import { hexToRgba } from "@/lib/color-utils"
 
 function fleet(ratioChange: number | null, overrides: Record<string, unknown> = {}) {
   return {
@@ -22,8 +20,7 @@ function fleet(ratioChange: number | null, overrides: Record<string, unknown> = 
 
 const card = (label: string) => screen.getByTestId(`stat-card-${label}`)
 
-/** The card's glow, which StatCard draws in its accent colour */
-const glowOf = (color: string) => hexToRgba(color, 0.09)
+
 
 describe("FleetHeadline ratio change", () => {
   it("shows no change, without a sign, when the ratio did not move", () => {
@@ -32,7 +29,7 @@ describe("FleetHeadline ratio change", () => {
     expect(card("Ratio change")).toHaveTextContent("0.0000")
     expect(card("Ratio change")).not.toHaveTextContent("+0.0000")
     expect(card("Ratio change")).toHaveTextContent("No change")
-    expect(card("Ratio change").style.filter).toContain(glowOf(CHART_THEME.neutral))
+    expect(card("Ratio change").style.borderTopColor).toBe("var(--color-neutral)")
   })
 
   it("shows a change too small for four decimals as no change", () => {
@@ -51,7 +48,7 @@ describe("FleetHeadline ratio change", () => {
 
     expect(card("Ratio change")).toHaveTextContent("+0.0123")
     expect(card("Ratio change")).toHaveTextContent("Trending up")
-    expect(card("Ratio change").style.filter).toContain(glowOf(CHART_THEME.success))
+    expect(card("Ratio change").style.borderTopColor).toBe("var(--color-success)")
   })
 
   it("shows a loss as trending down in the danger colour", () => {
@@ -59,7 +56,7 @@ describe("FleetHeadline ratio change", () => {
 
     expect(card("Ratio change")).toHaveTextContent("-0.0123")
     expect(card("Ratio change")).toHaveTextContent("Trending down")
-    expect(card("Ratio change").style.filter).toContain(glowOf(CHART_THEME.danger))
+    expect(card("Ratio change").style.borderTopColor).toBe("var(--color-danger)")
   })
 
   it("shows a dash without a trend when there is nothing to measure", () => {
@@ -68,7 +65,7 @@ describe("FleetHeadline ratio change", () => {
     expect(card("Ratio change")).toHaveTextContent("—")
     expect(card("Ratio change")).not.toHaveTextContent(/\d/)
     expect(card("Ratio change")).not.toHaveTextContent(/Trending|No change/)
-    expect(card("Ratio change").style.filter).toContain(glowOf(CHART_THEME.neutral))
+    expect(card("Ratio change").style.borderTopColor).toBe("var(--color-neutral)")
   })
 })
 

@@ -27,7 +27,7 @@
 
 import "server-only"
 
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm"
 import { trackerSiteFor } from "@/data/tracker-registry"
 import { DEFAULT_TRACKER_COLOR } from "@/lib/constants"
 import { db } from "@/lib/db"
@@ -46,6 +46,7 @@ import {
 } from "@/lib/db/schema"
 import { parseQbitmanageTags } from "@/lib/download-clients/qbt/qbitmanage-defaults"
 import { localDateStr } from "@/lib/formatters"
+import { normalizeIntegrationIdentityMode } from "@/lib/integration-scopes"
 import { SNAPSHOT_QUERY_MAX } from "@/lib/limits"
 import { createPrivacyMaskSync } from "@/lib/privacy-db"
 import { loadTrackerProwlarrStates } from "@/lib/prowlarr/sync"
@@ -97,6 +98,19 @@ export const settingsColumns = {
   hasBackupPassword: appSettings.encryptedBackupPassword,
   backupStoragePath: appSettings.backupStoragePath,
   credentialVaultEnabled: appSettings.credentialVaultEnabled,
+  integrationIdentityMode: appSettings.integrationIdentityMode,
+  rankGoals: appSettings.rankGoals,
+  dashboardSettings: appSettings.dashboardSettings,
+  digestEnabled: appSettings.digestEnabled,
+  digestTime: appSettings.digestTime,
+  digestTimezone: appSettings.digestTimezone,
+  digestEmptyBehavior: appSettings.digestEmptyBehavior,
+  digestTargetIds: appSettings.digestTargetIds,
+  quietHoursEnabled: appSettings.quietHoursEnabled,
+  quietHoursStart: appSettings.quietHoursStart,
+  quietHoursEnd: appSettings.quietHoursEnd,
+  quietHoursTimezone: appSettings.quietHoursTimezone,
+  quietHoursCriticalBypass: appSettings.quietHoursCriticalBypass,
 }
 
 export function fetchSettings() {
@@ -138,6 +152,18 @@ export function serializeSettingsResponse(row: SettingsRow) {
     hasBackupPassword: !!row.hasBackupPassword,
     backupStoragePath: row.backupStoragePath,
     credentialVaultEnabled: row.credentialVaultEnabled,
+    integrationIdentityMode: normalizeIntegrationIdentityMode(row.integrationIdentityMode),
+    rankGoals: row.rankGoals,
+    digestEnabled: row.digestEnabled,
+    digestTime: row.digestTime,
+    digestTimezone: row.digestTimezone,
+    digestEmptyBehavior: row.digestEmptyBehavior,
+    digestTargetIds: row.digestTargetIds,
+    quietHoursEnabled: row.quietHoursEnabled,
+    quietHoursStart: row.quietHoursStart,
+    quietHoursEnd: row.quietHoursEnd,
+    quietHoursTimezone: row.quietHoursTimezone,
+    quietHoursCriticalBypass: row.quietHoursCriticalBypass,
   }
 }
 
@@ -278,6 +304,7 @@ export const notificationTargetColumns = {
   notifyRatioDanger: notificationTargets.notifyRatioDanger,
   notifyZeroSeeding: notificationTargets.notifyZeroSeeding,
   notifyRankChange: notificationTargets.notifyRankChange,
+  notifyLoginDue: notificationTargets.notifyLoginDue,
   notifyAnniversary: notificationTargets.notifyAnniversary,
   notifyBonusCap: notificationTargets.notifyBonusCap,
   notifyVipExpiring: notificationTargets.notifyVipExpiring,
@@ -341,6 +368,10 @@ export const trackerColumns = {
   hasMouseholeToken: sql<boolean>`(${trackers.encryptedMouseholeToken} IS NOT NULL)`.as(
     "has_mousehole_token"
   ),
+  profileReadingEnabled: trackers.profileReadingEnabled,
+  hasProfileCookie: sql<boolean>`(${trackers.encryptedProfileCookie} IS NOT NULL)`.as(
+    "has_profile_cookie"
+  ),
   remoteUserId: trackers.remoteUserId,
   platformMeta: trackers.platformMeta,
   useProxy: trackers.useProxy,
@@ -350,6 +381,9 @@ export const trackerColumns = {
   sortOrder: trackers.sortOrder,
   joinedAt: trackers.joinedAt,
   lastAccessAt: trackers.lastAccessAt,
+  lastAccessSource: trackers.lastAccessSource,
+  lastAccessField: trackers.lastAccessField,
+  lastAccessUpdatedAt: trackers.lastAccessUpdatedAt,
   profileUrl: trackers.profileUrl,
   prowlarrInstanceId: trackers.prowlarrInstanceId,
   prowlarrIndexerId: trackers.prowlarrIndexerId,
@@ -362,15 +396,35 @@ export const trackerColumns = {
  * Fetches all trackers with their latest snapshot for the dashboard.
  * Applies privacy masking at response time. Never returns encryptedApiToken.
  */
-export async function getTrackerListForDashboard(): Promise<TrackerSummary[]> {
-  const [allTrackers, [privacySettings], latestSnapshots] = await Promise.all([
-    db.select(trackerColumns).from(trackers).orderBy(trackers.createdAt),
+export async function getTrackerListForDashboard(limit?: number): Promise<TrackerSummary[]> {
+  const [allTrackers, [privacySettings]] = await Promise.all([
+    limit === undefined
+      ? db.select(trackerColumns).from(trackers).orderBy(trackers.createdAt)
+      : db
+          .select(trackerColumns)
+          .from(trackers)
+          .orderBy(trackers.createdAt)
+          .limit(limit + 1),
     db.select({ storeUsernames: appSettings.storeUsernames }).from(appSettings).limit(1),
-    db
-      .selectDistinctOn([trackerSnapshots.trackerId])
-      .from(trackerSnapshots)
-      .orderBy(trackerSnapshots.trackerId, desc(trackerSnapshots.polledAt)),
   ])
+
+  // Bound the snapshot lookup to the trackers actually returned. The extra row
+  // (limit + 1) lets the caller detect truncation without a count query.
+  const trackerIds = allTrackers.map((tracker) => tracker.id)
+  // `id` breaks a same-polledAt tie so the dashboard card and a single-tracker
+  // read cannot pick different rows from the same poll.
+  const latestSnapshots =
+    trackerIds.length === 0
+      ? []
+      : await db
+          .selectDistinctOn([trackerSnapshots.trackerId])
+          .from(trackerSnapshots)
+          .where(inArray(trackerSnapshots.trackerId, trackerIds))
+          .orderBy(
+            trackerSnapshots.trackerId,
+            desc(trackerSnapshots.polledAt),
+            desc(trackerSnapshots.id)
+          )
 
   // Enforce masking at response time
   // Fallback true = "store usernames" = no masking. Matches the column default
@@ -430,7 +484,7 @@ export async function getTrackerForClient(id: number): Promise<TrackerSummary | 
       .select()
       .from(trackerSnapshots)
       .where(eq(trackerSnapshots.trackerId, id))
-      .orderBy(desc(trackerSnapshots.polledAt))
+      .orderBy(desc(trackerSnapshots.polledAt), desc(trackerSnapshots.id))
       .limit(1),
     db.select({ storeUsernames: appSettings.storeUsernames }).from(appSettings).limit(1),
   ])

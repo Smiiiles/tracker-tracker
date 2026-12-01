@@ -1,6 +1,6 @@
 ---
 title: Webhooks
-description: Get alerts in Discord when your ratio drops, a tracker goes down, or you hit a milestone.
+description: Get alerts in Discord or Telegram when your ratio drops, a tracker goes down, or you hit a milestone.
 ---
 
 # Webhooks
@@ -39,6 +39,39 @@ Keep this URL private, because anyone with it can post to your channel.
 5. Save and click **Test Webhook** to confirm
 
 ![Test notification in Discord](../assets/images/webhooks-discord-test-notif.png)
+
+## Setting Up Telegram
+
+1. In Telegram, open **@BotFather**, create a bot, and copy its token.
+2. Start a chat with the bot (or add it to the destination group/channel).
+3. Get the chat ID: use the numeric ID (for example `-1001234567890`) or an
+   `@channelusername` the bot can post to.
+4. In **Settings → Notifications**, add a target, select **Telegram**, and enter
+   the bot token and chat ID.
+5. Save and click **Send Test Message**.
+
+The bot token is encrypted at rest and is never returned in API responses or
+logs. A rejected token or an invalid chat ID is reported as a configuration
+problem; Tracker Tracker does not keep retrying an invalid credential.
+
+## Setting Up ntfy
+
+ntfy works with the public server or a self-hosted instance.
+
+1. In **Settings → Notifications**, add a target and select **ntfy**.
+2. Enter the server URL (for example `https://ntfy.sh` or your self-hosted
+   base URL) and a topic. Topic names are 1–64 letters, numbers, underscores or
+   dashes.
+3. Optionally add an access token. It is sent as a Bearer token and never
+   returned by the API or written to logs.
+4. If the server is on a private/local address, enable **Allow private
+   network** on that target. This is an explicit per-target opt-in; the global
+   URL safety policy is unchanged.
+5. Save and click **Send Test Message**.
+
+Tracker Tracker publishes JSON to the configured server, so the topic is not
+placed in a URL. Redirects are refused rather than followed, preventing the
+access token from being sent to another origin. Use HTTPS for a remote server.
 
 ## Events
 
@@ -88,11 +121,11 @@ Use the **Include tracker name** toggle to hide the tracker name in messages if 
 
 If you disable **Store usernames** in app settings, usernames are masked in alerts too.
 
-Webhook URLs stay encrypted in the database, so they never show up in API responses or logs.
+Discord webhook URLs, Telegram bot tokens and ntfy server/topic/token configs stay encrypted in the database, so they never show up in API responses or logs.
 
 ## What the Messages Look Like
 
-Notifications arrive as Discord embeds with a colored sidebar:
+Discord notifications arrive as embeds with a colored sidebar. Telegram receives a plain-text message, so tracker text cannot be interpreted as formatting:
 
 - Red is urgent: tracker down, hit-and-run, ratio below minimum, account warning
 - Amber is caution: ratio drop, zero active seeds
@@ -101,7 +134,7 @@ Notifications arrive as Discord embeds with a colored sidebar:
 
 ## Troubleshooting
 
-### Webhook shows "Failed"
+### Target shows "Failed"
 
 Open the target card to see the error under the status badge. Common causes:
 
@@ -111,15 +144,15 @@ Open the target card to see the error under the status badge. Common causes:
 
 ### Notifications stopped arriving
 
-After 3 failures, delivery pauses and then resumes on its own. If Discord was just temporarily down, you'll catch up on the next poll.
+After 3 failures, delivery pauses and then resumes on its own. Telegram rate-limit responses use their `retry_after` value, capped by the app. If the service was temporarily down, you'll catch up on the next poll.
 
 ### Getting rate-limited
 
-Discord allows roughly 30 webhook messages per minute per channel. To reduce volume:
+Discord allows roughly 30 webhook messages per minute per channel; Telegram and ntfy also rate-limit. To reduce volume:
 
 - Increase your poll interval in **Settings → General**.
 - Disable events you don't need.
-- Spread targets across multiple Discord channels.
+- Spread targets across multiple destinations.
 
 ### Test works but real notifications don't
 

@@ -6,8 +6,9 @@
 //            UserIcon, PlusIcon, ActivityIcon, ShareScoreIcon, ShieldIcon, StarIcon,
 //            LeechingIcon, SeedingIcon, TriangleWarningIcon, RatioIcon, GridIcon,
 //            ClockIcon, BoxIcon, ServerIcon, TagIcon, BookIcon, BugIcon, XIcon,
-//            TransitPapersIcon, SpinnerIcon, InfoIcon, QuestionIcon, LockIcon, UnlockIcon,
-//            KeyIcon, FavoriteStarIcon, HeartIcon, InfinitySign
+//            TransitPapersIcon, SpinnerIcon, InfoIcon, QuestionIcon, BookmarkIcon, LockIcon,
+//            UnlockIcon, KeyIcon, PowerIcon, FavoriteStarIcon, PinIcon, ChevronLeftIcon,
+//            SunIcon, MoonIcon, HeartIcon, InfinitySign
 
 import type { SVGProps } from "react"
 
@@ -846,6 +847,23 @@ function InfoIcon(props: IconProps) {
   )
 }
 
+function BookmarkIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M6 3h12v18l-6-4-6 4Z" />
+    </svg>
+  )
+}
+
 // Padlock, closed. Used in the Sidebar drag-and-drop lock toggle and the BackupsSection encrypted-backup marker
 function LockIcon(props: IconProps) {
   return (
@@ -859,9 +877,8 @@ function LockIcon(props: IconProps) {
       aria-hidden="true"
       {...props}
     >
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-      <line x1="12" y1="15" x2="12" y2="17" />
+      <rect x="5" y="11" width="14" height="10" rx="1" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>
   )
 }
@@ -879,9 +896,8 @@ function UnlockIcon(props: IconProps) {
       aria-hidden="true"
       {...props}
     >
-      <rect x="5" y="11" width="14" height="10" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 7.75-1.4" />
-      <line x1="12" y1="15" x2="12" y2="17" />
+      <rect x="5" y="11" width="14" height="10" rx="1" />
+      <path d="M8 11V7a4 4 0 0 1 7.5-2" />
     </svg>
   )
 }
@@ -906,6 +922,24 @@ function KeyIcon(props: IconProps) {
   )
 }
 
+function PowerIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M12 2v10" />
+      <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+    </svg>
+  )
+}
+
 // Five-pointed star outline; fill="currentColor" fills it. Used in the Sidebar favorites filter, SortableTrackerItem favorite toggle and TrackerOverviewGrid favorites pill
 function FavoriteStarIcon(props: IconProps) {
   return (
@@ -924,14 +958,86 @@ function FavoriteStarIcon(props: IconProps) {
   )
 }
 
+function PinIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M9 4h6l-.8 4.6 3.3 3.3V14H6.5v-2.1l3.3-3.3L9 4Z" />
+      <path d="M12 14v6" />
+    </svg>
+  )
+}
+
+function ChevronLeftIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <polyline points="15,18 9,12 15,6" />
+    </svg>
+  )
+}
+
+function SunIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+    </svg>
+  )
+}
+
+function MoonIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+    </svg>
+  )
+}
+
 export {
   ActivityIcon,
   BookIcon,
+  BookmarkIcon,
   BoxIcon,
   BugIcon,
   CheckIcon,
   CheckLargeIcon,
   ChevronDownSmallIcon,
+  ChevronLeftIcon,
   ChevronUpIcon,
   ChevronUpSmallIcon,
   ClockIcon,
@@ -952,9 +1058,12 @@ export {
   KeyIcon,
   LeechingIcon,
   LockIcon,
+  MoonIcon,
   PauseIcon,
+  PinIcon,
   PlayIcon,
   PlusIcon,
+  PowerIcon,
   QuestionIcon,
   RatioIcon,
   RefreshIcon,
@@ -965,6 +1074,7 @@ export {
   ShieldIcon,
   SpinnerIcon,
   StarIcon,
+  SunIcon,
   TagIcon,
   TransitPapersIcon,
   TrashIcon,

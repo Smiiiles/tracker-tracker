@@ -2,6 +2,9 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const GiB = 1024 ** 3
+const TiB = 1024 ** 4
+
 export const seedpool: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "seedpool",
@@ -38,6 +41,20 @@ export const seedpool: TrackerRegistryEntry = {
   announceHosts: ["seedpool.org"],
 
   // ── Community ───────────────────────────────────────────────────────
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: "https://seedpool.org/",
+    title: "seedpool user-class list",
+    accessedAt: "2026-10-31",
+    sourceLastModified: null,
+    verification: "published",
+    note: "Confirmed by the owner on 2026-10-31 from the site's user-class list. Every automatic class needs ratio 1.00; 1M means 30 days; all comparisons are at least.",
+  },
+  rankUnresolved: [
+    "Seed size is a structured rank condition; the UNIT3D adapter does not collect it yet, so it stays unknown until collected.",
+    "ProPool is bought or gifted in IRC and sits outside the earned ladder.",
+    "Request, invite, freeleech and unsatisfied-slot counts are perks, not promotion thresholds.",
+  ],
   userClasses: [
     {
       name: "Cesspool",
@@ -60,6 +77,20 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "download-slots", label: "DL Slots: ∞" },
         { type: "custom", label: "Unsatisfied Slots: 20" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-user-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+        ],
+      },
     },
     {
       name: "Pool",
@@ -70,6 +101,37 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "custom", label: "Can Request" },
         { type: "custom", label: "Unsatisfied Slots: 30" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-pool-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+          {
+            kind: "numeric",
+            id: "sp-pool-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 30,
+            scope: "account",
+            label: "At least 1 month registered",
+          },
+          {
+            kind: "numeric",
+            metric: "seedSizeBytes",
+            comparison: "gte",
+            requiredValue: 256 * GiB,
+            scope: "account",
+            label: "Seed size ≥ 256 GiB",
+          },
+        ],
+      },
     },
     {
       name: "PowerPool",
@@ -81,6 +143,37 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "custom", label: "Can Fill Requests" },
         { type: "custom", label: "Unsatisfied Slots: 50" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-powerpool-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+          {
+            kind: "numeric",
+            id: "sp-powerpool-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 90,
+            scope: "account",
+            label: "At least 3 months registered",
+          },
+          {
+            kind: "numeric",
+            metric: "seedSizeBytes",
+            comparison: "gte",
+            requiredValue: 512 * GiB,
+            scope: "account",
+            label: "Seed size ≥ 512 GiB",
+          },
+        ],
+      },
     },
     {
       name: "SuperPool",
@@ -92,6 +185,37 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "custom", label: "Invite Forums" },
         { type: "custom", label: "Unsatisfied Slots: 75" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-superpool-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+          {
+            kind: "numeric",
+            id: "sp-superpool-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 180,
+            scope: "account",
+            label: "At least 6 months registered",
+          },
+          {
+            kind: "numeric",
+            metric: "seedSizeBytes",
+            comparison: "gte",
+            requiredValue: 1 * TiB,
+            scope: "account",
+            label: "Seed size ≥ 1 TiB",
+          },
+        ],
+      },
     },
     {
       name: "UberPool",
@@ -103,6 +227,37 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "custom", label: "Invite Forums" },
         { type: "custom", label: "Unsatisfied Slots: 100" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-uberpool-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+          {
+            kind: "numeric",
+            id: "sp-uberpool-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 270,
+            scope: "account",
+            label: "At least 9 months registered",
+          },
+          {
+            kind: "numeric",
+            metric: "seedSizeBytes",
+            comparison: "gte",
+            requiredValue: 5 * TiB,
+            scope: "account",
+            label: "Seed size ≥ 5 TiB",
+          },
+        ],
+      },
     },
     {
       name: "ProPool",
@@ -128,6 +283,37 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "custom", label: "Invite Forums" },
         { type: "custom", label: "Unsatisfied Slots: 125" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-megapool-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+          {
+            kind: "numeric",
+            id: "sp-megapool-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 365,
+            scope: "account",
+            label: "At least 12 months registered",
+          },
+          {
+            kind: "numeric",
+            metric: "seedSizeBytes",
+            comparison: "gte",
+            requiredValue: 25 * TiB,
+            scope: "account",
+            label: "Seed size ≥ 25 TiB",
+          },
+        ],
+      },
     },
     {
       name: "GodPool",
@@ -141,6 +327,37 @@ export const seedpool: TrackerRegistryEntry = {
         { type: "custom", label: "Invite Forums" },
         { type: "custom", label: "Unsatisfied Slots: 150" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "sp-godpool-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.00",
+          },
+          {
+            kind: "numeric",
+            id: "sp-godpool-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 365,
+            scope: "account",
+            label: "At least 12 months registered",
+          },
+          {
+            kind: "numeric",
+            metric: "seedSizeBytes",
+            comparison: "gte",
+            requiredValue: 100 * TiB,
+            scope: "account",
+            label: "Seed size ≥ 100 TiB",
+          },
+        ],
+      },
     },
     {
       name: "FoundingPool",

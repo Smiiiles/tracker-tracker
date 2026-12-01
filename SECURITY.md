@@ -373,52 +373,73 @@ Two GitHub Actions workflows run on every PR to `main` or `development` and on e
 
 The count guards ensure security coverage is monotonically non-decreasing. If a security test or audit check is removed or refactored, CI fails until the count is restored or the threshold is explicitly updated.
 
+#### Retired inherited OSSAR workflow
+
+The inherited `.github/workflows/ossar.yml` has been retired for this fork. It
+wrapped Microsoft Security DevOps with four configured tools: Bandit (Python),
+BinSkim (compiled binaries), ESLint (JavaScript/TypeScript) and SpotBugs (JVM).
+On this repository it produced no successful SARIF output: there are no Python,
+JVM or compiled-binary targets, and its generated ESLint 9 configuration could
+not run against this Biome-only tree, so the job failed before security results
+were uploaded. No finding was dismissed, because none were produced.
+
+The coverage removed is the intended OSSAR ESLint JavaScript security rules
+(for example `no-eval`, `no-restricted-syntax`, React `no-danger`, and the
+ESLint security-plugin checks), plus theoretical Bandit/BinSkim/SpotBugs
+coverage for languages and artifacts this repository does not contain. The
+remaining tools are **not one-for-one replacements**: CodeQL runs semantic
+security queries over JavaScript/TypeScript, Trivy scans the candidate
+container and dependencies for known vulnerabilities, Biome performs
+lint/correctness checks, Dependency Review evaluates dependency changes when
+the repository graph is enabled, and `scripts/security-audit.ts` checks this
+project's invariants. None of them reproduce OSSAR's exact rule set.
+
 ---
 
 ### Static Security Audit
 
-The security audit (`scripts/security-audit.ts`) performs 38 automated checks on every PR and every push to `main`:
+The security audit (`scripts/security-audit.ts`) performs the automated checks below on every push and PR:
 
-| #   | Check                    | Severity | What's Verified                                                                       |
-| --- | ------------------------ | -------- | ------------------------------------------------------------------------------------- |
-| 1   | Auth enforcement         | Critical | Every non-public API route calls `authenticate()`, `getSession()` or `readSession()`  |
-| 2   | Dangerous functions      | Critical | No code-injection-risk functions in source                                            |
-| 3   | Hardcoded secrets        | Critical | No AWS keys, private keys, PATs, or API keys in source                                |
-| 4   | Security headers         | Critical | All 7 required headers present in `next.config.ts`                                    |
-| 5   | Cookie security          | Critical | All cookie operations use `httpOnly`, `sameSite: "strict"`, `secure`                  |
-| 6   | Sensitive field exposure | Critical | `encryptedApiToken`, `passwordHash`, etc. not in API responses                        |
-| 7   | Env files                | Critical | No `.env` files tracked by git                                                        |
-| 8   | Raw SQL in routes        | Critical | No `db.execute()` in API route handlers (use Drizzle query builder)                   |
-| 9   | Unsafe redirect/fetch    | Critical | No `fetch()`/`redirect()` with user-supplied URLs in API routes (SSRF)                |
-| 10  | Timing-safe comparison   | Critical | Secret comparisons in auth/crypto/totp use `timingSafeEqual`                          |
-| 11  | No raw migrations        | Critical | No SQL migration files, which enforces the schema-first Drizzle approach              |
-| 12  | Fetch timeout            | Critical | All external HTTP requests in adapters/clients have `AbortSignal.timeout`             |
-| 13  | Dockerfile non-root      | Critical | Docker container runs as non-root user with explicit `USER` directive                 |
-| 14  | Proxy allowlist sync     | Critical | Allowlist and `NO_AUTH_ROUTES` match; API routes the proxy skips authenticate first   |
-| 15  | Console in routes        | Warning  | No `console.log/debug/info` in API route handlers                                     |
-| 16  | TODO in security files   | Warning  | No `TODO`/`FIXME` in security-critical source files                                   |
-| 17  | JSON.parse safety        | Warning  | `JSON.parse()` calls wrapped in try-catch                                             |
-| 18  | Bare catch blocks        | Warning  | Catch bodies in API routes and `src/lib` log, rethrow, or return                      |
-| 19  | Request body size        | Warning  | POST/PATCH/PUT handlers validate request body size                                    |
-| 20  | BigInt safety            | Warning  | BigInt fields use string serialization, not `Number()`                                |
-| 21  | Path traversal defense   | Critical | File delete operations use `path.resolve()` + `startsWith(base)`                      |
-| 22  | Argon2 hashing           | Critical | Password hashing in `auth.ts` uses Argon2, not SHA-256/bcrypt                         |
-| 23  | Encrypted column writes  | Critical | DB writes to encrypted columns use `encrypt()`/`reencrypt()`                          |
-| 24  | TOTP flow integrity      | Critical | 2FA routes enforce correct auth patterns, token flows, and single-use backup codes    |
-| 25  | Lockdown flow integrity  | Critical | Emergency lockdown stops scheduler, revokes tokens, rotates salt, clears TOTP         |
-| 26  | Nuke flow integrity      | Critical | Scrub & delete requires session + password, uses `scrubAndDeleteAll()`                |
-| 27  | Backup restore integrity | Critical | Restore requires session + password, resets failed attempts, uses transaction         |
-| 28  | Login flow integrity     | Critical | Login uses Argon2, atomic failed attempts, key derivation, TOTP pending token support |
-| 29  | Auth result gating       | Critical | Handlers check the `authenticate()`, `getSession()` or `readSession()` result         |
-| 30  | Backup password bounds   | Critical | Backup export and restore cap the password length before `deriveKey()`                |
-| 31  | Webhook redirect policy  | Critical | Every `fetch()` in `notifications/deliver.ts` sets `redirect: "error"`                |
-| 32  | Session secret length    | Critical | `getSessionKey()` and `deriveWrappingKey()` reject a `SESSION_SECRET` under 32 chars  |
-| 33  | Notification SSRF check  | Critical | Every active notification type in `validate.ts` calls `isUnsafeNetworkHost()`         |
-| 34  | Error message disclosure | Warning  | No `err.message` passed into an API route's JSON response                             |
-| 35  | Docker COPY of secrets   | Critical | Dockerfile `COPY`/`ADD` skips `.env`, `.pem`, `.key`, `id_rsa` and `credentials.json` |
-| 36  | Client env leak          | Critical | `use client` files don't read secret env vars such as `SESSION_SECRET`                |
-| 37  | Adapter cookie injection | Critical | Adapters and clients reject `;`, CR and LF before interpolating a `Cookie` header     |
-| 38  | Credential logging       | Critical | Adapter log calls (console or pino) never carry a credential variable                 |
+| #   | Check                    | Severity | What's Verified                                                                                                                       |
+| --- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Auth enforcement         | Critical | Every non-public API route calls `authenticate()`, `getSession()` or `readSession()`                                                  |
+| 2   | Dangerous functions      | Critical | No code-injection-risk functions in source                                                                                            |
+| 3   | Hardcoded secrets        | Critical | No AWS keys, private keys, PATs, or API keys in source                                                                                |
+| 4   | Security headers         | Critical | All 7 required headers present in `next.config.ts`                                                                                    |
+| 5   | Cookie security          | Critical | All cookie operations use `httpOnly`, `sameSite: "strict"`, `secure`                                                                  |
+| 6   | Sensitive field exposure | Critical | `encryptedApiToken`, `passwordHash`, etc. not in API responses                                                                        |
+| 7   | Env files                | Critical | No `.env` files tracked by git                                                                                                        |
+| 8   | Raw SQL in routes        | Critical | No `db.execute()` in API route handlers (use Drizzle query builder)                                                                   |
+| 9   | Unsafe redirect/fetch    | Critical | No `fetch()`/`redirect()` with user-supplied URLs in API routes (SSRF)                                                                |
+| 10  | Timing-safe comparison   | Critical | Secret comparisons in auth/crypto/totp use `timingSafeEqual`                                                                          |
+| 11  | Reviewed migrations      | Critical | Only manifest-listed SQL in `db/migrations` with matching SHA-256; no unmanifested SQL or unauthorized `drizzle-kit generate/migrate` |
+| 12  | Fetch timeout            | Critical | All external HTTP requests in adapters/clients have `AbortSignal.timeout`                                                             |
+| 13  | Dockerfile non-root      | Critical | Docker container runs as non-root user with explicit `USER` directive                                                                 |
+| 14  | Proxy allowlist sync     | Critical | Allowlist and `NO_AUTH_ROUTES` match; API routes the proxy skips authenticate first                                                   |
+| 15  | Console in routes        | Warning  | No `console.log/debug/info` in API route handlers                                                                                     |
+| 16  | TODO in security files   | Warning  | No `TODO`/`FIXME` in security-critical source files                                                                                   |
+| 17  | JSON.parse safety        | Warning  | `JSON.parse()` calls wrapped in try-catch                                                                                             |
+| 18  | Bare catch blocks        | Warning  | Catch bodies in API routes and `src/lib` log, rethrow, or return                                                                      |
+| 19  | Request body size        | Warning  | POST/PATCH/PUT handlers validate request body size                                                                                    |
+| 20  | BigInt safety            | Warning  | BigInt fields use string serialization, not `Number()`                                                                                |
+| 21  | Path traversal defense   | Critical | File delete operations use `path.resolve()` + `startsWith(base)`                                                                      |
+| 22  | Argon2 hashing           | Critical | Password hashing in `auth.ts` uses Argon2, not SHA-256/bcrypt                                                                         |
+| 23  | Encrypted column writes  | Critical | DB writes to encrypted columns use `encrypt()`/`reencrypt()`                                                                          |
+| 24  | TOTP flow integrity      | Critical | 2FA routes enforce correct auth patterns, token flows, and single-use backup codes                                                    |
+| 25  | Lockdown flow integrity  | Critical | Emergency lockdown stops scheduler, revokes tokens, rotates salt, clears TOTP                                                         |
+| 26  | Nuke flow integrity      | Critical | Scrub & delete requires session + password, uses `scrubAndDeleteAll()`                                                                |
+| 27  | Backup restore integrity | Critical | Restore requires session + password, resets failed attempts, uses transaction                                                         |
+| 28  | Login flow integrity     | Critical | Login uses Argon2, atomic failed attempts, key derivation, TOTP pending token support                                                 |
+| 29  | Auth result gating       | Critical | Handlers check the `authenticate()`, `getSession()` or `readSession()` result                                                         |
+| 30  | Backup password bounds   | Critical | Backup export and restore cap the password length before `deriveKey()`                                                                |
+| 31  | Webhook redirect policy  | Critical | Every `fetch()` in `notifications/deliver.ts` sets `redirect: "error"`                                                                |
+| 32  | Session secret length    | Critical | `getSessionKey()` and `deriveWrappingKey()` reject a `SESSION_SECRET` under 32 chars                                                  |
+| 33  | Notification SSRF check  | Critical | Every active notification type in `validate.ts` calls `isUnsafeNetworkHost()`                                                         |
+| 34  | Error message disclosure | Warning  | No `err.message` passed into an API route's JSON response                                                                             |
+| 35  | Docker COPY of secrets   | Critical | Dockerfile `COPY`/`ADD` skips `.env`, `.pem`, `.key`, `id_rsa` and `credentials.json`                                                 |
+| 36  | Client env leak          | Critical | `use client` files don't read secret env vars such as `SESSION_SECRET`                                                                |
+| 37  | Adapter cookie injection | Critical | Adapters and clients reject `;`, CR and LF before interpolating a `Cookie` header                                                     |
+| 38  | Credential logging       | Critical | Adapter log calls (console or pino) never carry a credential variable                                                                 |
 
 Critical failures block the build. Warnings are reported but don't block.
 
@@ -448,7 +469,7 @@ Run this checklist when adding new features, modifying API routes, or before rel
 ```sh
 pnpm tsc                              # Type safety
 pnpm test:run                         # Full test suite, security invariants included
-npx tsx scripts/security-audit.ts     # Static security audit (38 checks)
+npx tsx scripts/security-audit.ts     # Static security audit
 ```
 
 #### 1. Authentication & Authorization

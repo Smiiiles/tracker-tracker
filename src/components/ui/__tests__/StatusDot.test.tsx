@@ -50,7 +50,7 @@ describe("StatusDot", () => {
 // is the only thing separating a zero-seed tracker from a critical one. Both
 // share the danger dot by design.
 describe("StatusDot for tracker health", () => {
-  it("announces 'no-seeds' as No Seeds and 'critical' as Critical", () => {
+  it("announces 'no-seeds' as No seeds and 'critical' as Critical", () => {
     // Scope each lookup to its own container: getByRole queries the whole
     // document, so two mounted dots would both match.
     const noSeeds = render(<StatusDot {...getHealthDot("no-seeds")} />).container.querySelector(
@@ -59,7 +59,7 @@ describe("StatusDot for tracker health", () => {
     const critical = render(<StatusDot {...getHealthDot("critical")} />).container.querySelector(
       "output"
     )
-    expect(noSeeds).toHaveAttribute("aria-label", "No Seeds")
+    expect(noSeeds).toHaveAttribute("aria-label", "No seeds")
     expect(critical).toHaveAttribute("aria-label", "Critical")
   })
 

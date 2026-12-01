@@ -125,10 +125,7 @@ function buildFleetVolumeCalendarOption(
           borderRadius: 2,
         },
         emphasis: {
-          itemStyle: {
-            shadowBlur: 8,
-            shadowColor: hexToRgba(color, 0.4),
-          },
+          itemStyle: {},
         },
       },
     ],

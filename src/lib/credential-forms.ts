@@ -54,6 +54,12 @@ export interface CredentialSurfaceCopy {
 interface CredentialFormBase {
   /** Hides the manual Join Date field; the adapter reports the date itself. */
   hidesJoinDate: boolean
+  /** How a pasted session cookie is validated, for a login form that accepts one. */
+  sessionCookie?: {
+    example: string
+    extraCookieNames?: readonly string[]
+    requiredCookieNames?: readonly string[]
+  }
   dialog: CredentialSurfaceCopy
   sheet: CredentialSurfaceCopy
 }
@@ -140,6 +146,9 @@ export const CREDENTIAL_FORMS = {
   hawke: tokenForm(UNIT3D_TOKEN),
   tr4ker: tokenForm("Your TR4KER API key"),
   c411: tokenForm("Your C411 API key, with the Profile (reading) scope", true),
+  mteam: tokenForm("Your M-Team API key"),
+  apime: tokenForm("Your API key from the tracker's settings page"),
+
   animebytes: {
     kind: "token-username",
     hidesJoinDate: false,
@@ -260,6 +269,199 @@ export const CREDENTIAL_FORMS = {
           "Open DevTools (F12) → Network → any request to FileList → copy the full Cookie header value.",
         docs: true,
         placeholder: "uid=123456; pass=abc123def456...",
+        rows: 3,
+      },
+    },
+  },
+
+  portugas: {
+    kind: "cookies",
+    example: "laravel_session=...; XSRF-TOKEN=...",
+    extraCookieNames: ["laravel_session", "portugas_session", "XSRF-TOKEN"],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Portugas' custom build has no user API, so stats are read from your logged-in session. Open DevTools (F12) → Network → any request to the site → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "laravel_session=...; XSRF-TOKEN=...",
+        rows: 3,
+      },
+    },
+    sheet: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Open DevTools (F12) → Network → any request to Portugas → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "laravel_session=...; XSRF-TOKEN=...",
+        rows: 3,
+      },
+    },
+  },
+
+  carpt: {
+    kind: "cookies",
+    example: "c_secure_uid=...; c_secure_pass=...; PHPSESSID=...",
+    extraCookieNames: ["c_secure_uid", "c_secure_pass", "c_secure_login", "PHPSESSID"],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "CarPT is NexusPHP and has no user API, so stats are read from your logged-in session. Open DevTools (F12) → Network → any request to the site → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "c_secure_uid=...; c_secure_pass=...; PHPSESSID=...",
+        rows: 3,
+      },
+    },
+    sheet: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Open DevTools (F12) → Network → any request to CarPT → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "c_secure_uid=...; c_secure_pass=...; PHPSESSID=...",
+        rows: 3,
+      },
+    },
+  },
+
+  czteam: {
+    kind: "cookies",
+    example: "c_secure_uid=...; c_secure_pass=...; cf_clearance=...; PHPSESSID=...",
+    extraCookieNames: [
+      "c_secure_uid",
+      "c_secure_pass",
+      "c_secure_login",
+      "cf_clearance",
+      "PHPSESSID",
+    ],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "CZTeam's API is torrent search only, so stats are read from your logged-in session. Open DevTools (F12) → Network → any request to the site → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "c_secure_uid=...; c_secure_pass=...; cf_clearance=...; PHPSESSID=...",
+        rows: 3,
+      },
+    },
+    sheet: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Open DevTools (F12) → Network → any request to CZTeam → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "c_secure_uid=...; c_secure_pass=...; cf_clearance=...; PHPSESSID=...",
+        rows: 3,
+      },
+    },
+  },
+
+  teamhd: {
+    kind: "cookies",
+    example: "c_secure_uid=...; c_secure_pass=...; PHPSESSID=...",
+    extraCookieNames: ["c_secure_uid", "c_secure_pass", "c_secure_login", "PHPSESSID"],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "TeamHD's login page has a reCAPTCHA and there is no user API, so stats are read from your logged-in session. Open DevTools (F12) → Network → any request to the site → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "c_secure_uid=...; c_secure_pass=...; PHPSESSID=...",
+        rows: 3,
+      },
+    },
+    sheet: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Open DevTools (F12) → Network → any request to TeamHD → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "c_secure_uid=...; c_secure_pass=...; PHPSESSID=...",
+        rows: 3,
+      },
+    },
+  },
+
+  fileiplay: {
+    kind: "login",
+    hidesJoinDate: true,
+    dialog: {
+      username: {
+        label: "FileIplay Username",
+        tooltip:
+          "Use your FileIplay username, not the email address you sign in with. The adapter builds your profile URL from it.",
+        placeholder: "Your FileIplay username",
+      },
+      password: {
+        label: "FileIplay Password",
+        tooltip:
+          "FileIplay has no stats API, so stats are read by logging in on your behalf. Your password is encrypted at rest with the same key as every other tracker credential.",
+        docs: true,
+        placeholder: "Your FileIplay password",
+      },
+    },
+    sheet: {
+      username: { label: "Username" },
+      password: { label: "Password" },
+    },
+  },
+
+  hdspace: {
+    kind: "cookies",
+    example: "cf_clearance=...; PHPSESSID=...; uid=...; pass=...",
+    extraCookieNames: ["cf_clearance", "PHPSESSID", "uid", "pass"],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "HD-Space is behind a Cloudflare challenge that blocks server-side logins, so stats are read from your browser session. Include the cf_clearance cookie and use the same public IP the browser used. Open DevTools (F12) → Network → any request to the site → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "cf_clearance=...; PHPSESSID=...; uid=...; pass=...",
+        rows: 3,
+        warnsOnTruncation: true,
+      },
+    },
+    sheet: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Open DevTools (F12) → Network → any request to HD-Space → copy the full Cookie header value, including cf_clearance.",
+        docs: true,
+        placeholder: "cf_clearance=...; PHPSESSID=...; uid=...; pass=...",
+        rows: 3,
+      },
+    },
+  },
+
+  v3x: {
+    kind: "cookies",
+    example: "v3x_session=...",
+    extraCookieNames: ["v3x_session", "__Host-v3x_session", "session"],
+    hidesJoinDate: true,
+    dialog: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "V3X reads stats from its JSON API with your session cookies. Open DevTools (F12) → Network → the request to api.v3x.club/auth/me → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "v3x_session=...",
+        rows: 3,
+      },
+    },
+    sheet: {
+      secret: {
+        label: "Browser Cookies",
+        tooltip:
+          "Open DevTools (F12) → Network → api.v3x.club/auth/me → copy the full Cookie header value.",
+        docs: true,
+        placeholder: "v3x_session=...",
         rows: 3,
       },
     },

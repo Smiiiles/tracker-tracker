@@ -577,6 +577,13 @@ export function BackupsSection({ initialConfig }: BackupsSectionProps) {
         </Notice>
       )}
 
+      {mouseholeWasCleared && (
+        <Notice variant="warn" className="mb-4" header="Mousehole not restored">
+          Mousehole settings were not restored from an unencrypted backup. Re-enter them in the
+          tracker&apos;s settings.
+        </Notice>
+      )}
+
       {/* ── Export ──────────────────────────────────────────────── */}
       <section aria-labelledby="backup-export-heading">
         <H2 id="backup-export-heading" className="mb-4 flex items-center gap-2">

@@ -39,8 +39,9 @@ const NOTIFICATION_TYPE_OPTIONS: {
   disabled?: boolean
 }[] = [
   { value: "discord", label: "Discord" },
+  { value: "ntfy", label: "ntfy" },
   { value: "gotify", label: "Gotify (coming soon)", disabled: true },
-  { value: "telegram", label: "Telegram (coming soon)", disabled: true },
+  { value: "telegram", label: "Telegram" },
   { value: "slack", label: "Slack (coming soon)", disabled: true },
   { value: "email", label: "Email (coming soon)", disabled: true },
 ]
@@ -114,30 +115,60 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
     }))
   }
 
-  // Webhook config change state
+  // Config change state. The server never returns the stored secret.
   const [changingConfig, setChangingConfig] = useState(!target.hasConfig)
   const [newWebhookUrl, setNewWebhookUrl] = useState("")
+  const [newBotToken, setNewBotToken] = useState("")
+  const [newChatId, setNewChatId] = useState("")
+  const [newServerUrl, setNewServerUrl] = useState("")
+  const [newTopic, setNewTopic] = useState("")
+  const [newNtfyToken, setNewNtfyToken] = useState("")
+  const [allowPrivate, setAllowPrivate] = useState(false)
   const [configError, setConfigError] = useState<string | null>(null)
 
+  const isTelegram = draft.type === "telegram"
+  const isNtfy = draft.type === "ntfy"
+  const canSaveConfig = isTelegram
+    ? Boolean(newBotToken.trim() && newChatId.trim())
+    : isNtfy
+      ? Boolean(newServerUrl.trim() && newTopic.trim())
+      : Boolean(newWebhookUrl.trim())
+
   async function handleSaveConfig() {
-    if (!newWebhookUrl.trim()) return
+    if (!canSaveConfig) return
     setConfigError(null)
     try {
+      const config = isTelegram
+        ? { botToken: newBotToken.trim(), chatId: newChatId.trim() }
+        : isNtfy
+          ? {
+              serverUrl: newServerUrl.trim(),
+              topic: newTopic.trim(),
+              authToken: newNtfyToken.trim() || undefined,
+              allowPrivateNetwork: allowPrivate,
+            }
+          : { webhookUrl: newWebhookUrl.trim() }
       const res = await fetch(`/api/notifications/${target.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: { webhookUrl: newWebhookUrl.trim() } }),
+        body: JSON.stringify({ type: draft.type, config }),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        setConfigError(data.error || "Failed to save webhook URL")
+        setConfigError(data.error || "Failed to save notification configuration")
         return
       }
-      onSaved(target.id, { ...target, hasConfig: true })
+      onSaved(target.id, { ...target, type: draft.type, hasConfig: true })
       setChangingConfig(false)
       setNewWebhookUrl("")
+      setNewBotToken("")
+      setNewChatId("")
+      setNewServerUrl("")
+      setNewTopic("")
+      setNewNtfyToken("")
+      setAllowPrivate(false)
     } catch {
-      setConfigError("Network error. Could not save webhook URL")
+      setConfigError("Network error. Could not save notification configuration")
     }
   }
 
@@ -214,10 +245,10 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
 
       <div className="border-t border-border" />
 
-      {/* Webhook URL */}
+      {/* Destination configuration */}
       <div className="flex flex-col gap-2">
         <H2 className="uppercase tracking-wider flex items-center gap-2">
-          Webhook URL
+          {isTelegram ? "Telegram bot" : isNtfy ? "ntfy server" : "Webhook URL"}
           <InfoTip
             icon="question"
             size="sm"
@@ -227,22 +258,83 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
         </H2>
         {changingConfig ? (
           <div className="flex flex-col gap-3">
-            <Input
-              label="Webhook URL"
-              value={newWebhookUrl}
-              onChange={(e) => setNewWebhookUrl(e.target.value)}
-              placeholder="https://discord.com/api/webhooks/..."
-              name="notification-webhook-url"
-              autoComplete="off"
-              data-1p-ignore
-            />
+            {isTelegram ? (
+              <>
+                <Input
+                  label="Bot token"
+                  type="password"
+                  value={newBotToken}
+                  onChange={(e) => setNewBotToken(e.target.value)}
+                  placeholder="123456:ABC..."
+                  name="notification-telegram-bot-token"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+                <Input
+                  label="Chat ID"
+                  value={newChatId}
+                  onChange={(e) => setNewChatId(e.target.value)}
+                  placeholder="-1001234567890 or @channel"
+                  name="notification-telegram-chat-id"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+              </>
+            ) : isNtfy ? (
+              <>
+                <Input
+                  label="Server URL"
+                  value={newServerUrl}
+                  onChange={(e) => setNewServerUrl(e.target.value)}
+                  placeholder="https://ntfy.example.com"
+                  name="notification-ntfy-server-url"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+                <Input
+                  label="Topic"
+                  value={newTopic}
+                  onChange={(e) => setNewTopic(e.target.value)}
+                  placeholder="tracker-alerts"
+                  name="notification-ntfy-topic"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+                <Input
+                  label="Access token (optional)"
+                  type="password"
+                  value={newNtfyToken}
+                  onChange={(e) => setNewNtfyToken(e.target.value)}
+                  placeholder="tk_..."
+                  name="notification-ntfy-token"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+                <Toggle
+                  label="Allow private network"
+                  checked={allowPrivate}
+                  onChange={setAllowPrivate}
+                  description="Required only for a self-hosted ntfy server on a private or local address."
+                />
+              </>
+            ) : (
+              <Input
+                label="Webhook URL"
+                value={newWebhookUrl}
+                onChange={(e) => setNewWebhookUrl(e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                name="notification-webhook-url"
+                autoComplete="off"
+                data-1p-ignore
+              />
+            )}
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="primary"
                 onClick={handleSaveConfig}
-                disabled={!newWebhookUrl.trim()}
-                text="Save URL"
+                disabled={!canSaveConfig}
+                text="Save configuration"
               />
               {target.hasConfig && (
                 <button
@@ -250,6 +342,8 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
                   onClick={() => {
                     setChangingConfig(false)
                     setNewWebhookUrl("")
+                    setNewBotToken("")
+                    setNewChatId("")
                     setConfigError(null)
                   }}
                   className="ghost-link"
@@ -268,7 +362,7 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
       <div className="border-t border-border" />
 
       {/* Notify when section */}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4" data-notification-toggles>
         <H2 className="uppercase tracking-wider flex items-center gap-2">
           Notify when
           <InfoTip
@@ -325,9 +419,10 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
         />
 
         <Toggle
-          label="Ratio below tracker minimum"
+          label="Ratio near or below tracker minimum"
           checked={draft.notifyRatioDanger}
           onChange={(v) => updateDraft({ notifyRatioDanger: v })}
+          description="Alerts below the minimum and when the ratio is within 10% above it"
         />
 
         <Toggle
@@ -337,9 +432,15 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
         />
 
         <Toggle
-          label="Rank/class changed"
+          label="Target reached or rank/class changed"
           checked={draft.notifyRankChange}
           onChange={(v) => updateDraft({ notifyRankChange: v })}
+        />
+
+        <Toggle
+          label="Login due within 7 days"
+          checked={draft.notifyLoginDue}
+          onChange={(v) => updateDraft({ notifyLoginDue: v })}
         />
 
         <Toggle
@@ -423,7 +524,9 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
               ? "Sent"
               : webhookStatus === "failed"
                 ? "Failed. Retry"
-                : "Test Webhook"}
+                : isTelegram || isNtfy
+                  ? "Send Test Message"
+                  : "Test Webhook"}
         </Button>
 
         {webhookStatus === "success" && <Badge variant="success">Delivered</Badge>}
@@ -452,10 +555,24 @@ function AddNotificationForm({
   const [name, setName] = useState("New Target")
   const [type, setType] = useState<NotificationTargetType>("discord")
   const [webhookUrl, setWebhookUrl] = useState("")
+  const [botToken, setBotToken] = useState("")
+  const [chatId, setChatId] = useState("")
+  const [serverUrl, setServerUrl] = useState("")
+  const [topic, setTopic] = useState("")
+  const [ntfyToken, setNtfyToken] = useState("")
+  const [allowPrivate, setAllowPrivate] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const canSubmit = name.trim() && webhookUrl.trim()
+  const isTelegram = type === "telegram"
+  const isNtfy = type === "ntfy"
+  const canSubmit =
+    name.trim() &&
+    (isTelegram
+      ? botToken.trim() && chatId.trim()
+      : isNtfy
+        ? serverUrl.trim() && topic.trim()
+        : webhookUrl.trim())
 
   async function handleSubmit() {
     if (!canSubmit) return
@@ -468,7 +585,16 @@ function AddNotificationForm({
         body: JSON.stringify({
           name: name.trim(),
           type,
-          config: { webhookUrl: webhookUrl.trim() },
+          config: isTelegram
+            ? { botToken: botToken.trim(), chatId: chatId.trim() }
+            : isNtfy
+              ? {
+                  serverUrl: serverUrl.trim(),
+                  topic: topic.trim(),
+                  authToken: ntfyToken.trim() || undefined,
+                  allowPrivateNetwork: allowPrivate,
+                }
+              : { webhookUrl: webhookUrl.trim() },
         }),
       })
       if (!res.ok) {
@@ -507,22 +633,83 @@ function AddNotificationForm({
           />
         </div>
       </div>
-      <Input
-        label="Webhook URL"
-        value={webhookUrl}
-        onChange={(e) => setWebhookUrl(e.target.value)}
-        placeholder="https://discord.com/api/webhooks/..."
-        name="new-notification-webhook-url"
-        autoComplete="off"
-        data-1p-ignore
-      />
+      {isTelegram ? (
+        <>
+          <Input
+            label="Bot token"
+            type="password"
+            value={botToken}
+            onChange={(e) => setBotToken(e.target.value)}
+            placeholder="123456:ABC..."
+            name="new-notification-telegram-bot-token"
+            autoComplete="off"
+            data-1p-ignore
+          />
+          <Input
+            label="Chat ID"
+            value={chatId}
+            onChange={(e) => setChatId(e.target.value)}
+            placeholder="-1001234567890 or @channel"
+            name="new-notification-telegram-chat-id"
+            autoComplete="off"
+            data-1p-ignore
+          />
+        </>
+      ) : isNtfy ? (
+        <>
+          <Input
+            label="Server URL"
+            value={serverUrl}
+            onChange={(e) => setServerUrl(e.target.value)}
+            placeholder="https://ntfy.example.com"
+            name="new-notification-ntfy-server-url"
+            autoComplete="off"
+            data-1p-ignore
+          />
+          <Input
+            label="Topic"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="tracker-alerts"
+            name="new-notification-ntfy-topic"
+            autoComplete="off"
+            data-1p-ignore
+          />
+          <Input
+            label="Access token (optional)"
+            type="password"
+            value={ntfyToken}
+            onChange={(e) => setNtfyToken(e.target.value)}
+            placeholder="tk_..."
+            name="new-notification-ntfy-token"
+            autoComplete="off"
+            data-1p-ignore
+          />
+          <Toggle
+            label="Allow private network"
+            checked={allowPrivate}
+            onChange={setAllowPrivate}
+            description="Required only for a self-hosted ntfy server on a private or local address."
+          />
+        </>
+      ) : (
+        <Input
+          label="Webhook URL"
+          value={webhookUrl}
+          onChange={(e) => setWebhookUrl(e.target.value)}
+          placeholder="https://discord.com/api/webhooks/..."
+          name="new-notification-webhook-url"
+          autoComplete="off"
+          data-1p-ignore
+        />
+      )}
       <Notice message={error} />
       <div className="flex items-center gap-3">
         <Button
           size="sm"
           onClick={handleSubmit}
           disabled={!canSubmit || saving}
-          text={saving ? "Creating…" : "Create Target"}
+          text={saving ? "Creating…" : "Create target"}
         />
         <Button size="sm" variant="ghost" onClick={onCancel} text="Cancel" />
       </div>

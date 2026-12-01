@@ -129,10 +129,10 @@ describe("Sidebar", () => {
     await screen.findByRole("link", { name: /Aither/ })
     expect(screen.queryByRole("link", { name: /Cathode/ })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Show Archived (1)" }))
+    await user.click(screen.getByRole("button", { name: "Show archived (1)" }))
 
     expect(screen.getByRole("link", { name: /Cathode/ })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Hide Archived (1)" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Hide archived (1)" })).toBeInTheDocument()
   })
 
   it("offers no archive toggle when nothing is archived", async () => {
@@ -140,7 +140,7 @@ describe("Sidebar", () => {
     renderSidebar()
 
     await screen.findByRole("link", { name: /Aither/ })
-    expect(screen.queryByRole("button", { name: /Archived/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /archived/i })).not.toBeInTheDocument()
   })
 
   it("turns reordering off while the list is sorted by a stat, even when unlocked", async () => {
@@ -178,7 +178,7 @@ describe("Sidebar", () => {
       })
     renderSidebar()
 
-    await user.click(screen.getByRole("button", { name: /Log Out/ }))
+    await user.click(screen.getByRole("button", { name: /Log out/ }))
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" })
     expect(push).not.toHaveBeenCalled()
 

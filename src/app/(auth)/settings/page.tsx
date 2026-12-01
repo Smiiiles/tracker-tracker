@@ -15,17 +15,19 @@ export default async function SettingsPage() {
   // (the (auth) layout redirects to /setup)
   if (!settings) {
     return (
-      <div className="max-w-2xl mx-auto">
+      <div>
         <Notice message="Settings not configured" />
       </div>
     )
   }
 
   return (
-    <SettingsClient
-      initialSettings={settings}
-      initialProxyTrackers={proxyTrackers}
-      databaseSize={databaseSize}
-    />
+    <div data-page-frame className="flex w-full flex-col">
+      <SettingsClient
+        initialSettings={settings}
+        initialProxyTrackers={proxyTrackers}
+        databaseSize={databaseSize}
+      />
+    </div>
   )
 }

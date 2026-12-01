@@ -30,6 +30,8 @@ import {
   validateAnnounceHosts,
   validateDefunct,
   validatePreviousHosts,
+  validateRankPaths,
+  validateStructuredRankRequirements,
   validateTrackerUrl,
 } from "@/data/tracker-validation-rules"
 import { ALL_TRACKERS } from "@/data/trackers"
@@ -59,6 +61,47 @@ const DRAFT_TRACKERS = ALL_TRACKERS.filter((t: TrackerRegistryEntry) => t.draft)
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+describe("structured rank requirement validation", () => {
+  it("rejects an unknown metric while accepting text-only classes", () => {
+    const bad = {
+      userClasses: [
+        {
+          name: "Bad",
+          structured: {
+            mode: "all",
+            conditions: [
+              { kind: "numeric", metric: "inventedMetric", comparison: "gte", requiredValue: 1 },
+            ],
+          },
+        },
+        { name: "Text only", requirements: "No structured threshold" },
+      ],
+    } as unknown as Partial<TrackerRegistryEntry>
+    expect(validateStructuredRankRequirements(bad).errors).toContain(
+      'class "Bad" uses unknown rank metric "inventedMetric"'
+    )
+  })
+
+  it("rejects structured classes without source/provenance", () => {
+    const unsourced = {
+      userClasses: [
+        {
+          name: "Power User",
+          structured: {
+            mode: "all",
+            conditions: [
+              { kind: "numeric", metric: "accountAgeDays", comparison: "gte", requiredValue: 14 },
+            ],
+          },
+        },
+      ],
+    } as unknown as Partial<TrackerRegistryEntry>
+    expect(validateStructuredRankRequirements(unsourced).errors).toEqual([
+      "structured userClasses require rankRequirementsSource",
+    ])
+  })
+})
 
 describe("tracker registry", () => {
   // ── Global uniqueness (all trackers, including drafts) ────────────────
@@ -210,6 +253,15 @@ describe("tracker registry", () => {
           expect(r, "rules.minimumRatio must be >= 0").toBeGreaterThanOrEqual(0)
         })
 
+        it("has optional explicit ratios as non-negative numbers", () => {
+          for (const key of ["requiredAccountRatio", "requiredTorrentRatio"] as const) {
+            const value = tracker.rules?.[key]
+            if (value === undefined || value === null) continue
+            expect(value, `rules.${key}`).toBeTypeOf("number")
+            expect(value, `rules.${key}`).toBeGreaterThanOrEqual(0)
+          }
+        })
+
         it("has rules.seedTimeHours as a non-negative integer", () => {
           const r = tracker.rules?.seedTimeHours
           expect(r, "rules.seedTimeHours is required").not.toBeUndefined()
@@ -236,7 +288,9 @@ describe("tracker registry", () => {
           // A mode over no thresholds resolves to no requirement at all, so the
           // entry would silently keep the empty table it was meant to fix.
           const hasThreshold =
-            (tracker.rules?.seedTimeHours ?? 0) > 0 || (tracker.rules?.minimumRatio ?? 0) > 0
+            (tracker.rules?.seedTimeHours ?? 0) > 0 ||
+            (tracker.rules?.minimumRatio ?? 0) > 0 ||
+            (tracker.rules?.requiredTorrentRatio ?? 0) > 0
           expect(
             hasThreshold,
             "rules.satisfactionMode needs a non-zero seedTimeHours or minimumRatio to act on"
@@ -303,6 +357,13 @@ describe("tracker registry", () => {
           for (const w of warnings) warn(tracker.slug, w)
         })
 
+        it("has coherent rank paths", () => {
+          const { errors, warnings } = validateRankPaths(tracker)
+          expect(errors, `${tracker.slug}: ${errors.join("; ")}`).toEqual([])
+          expect(validateStructuredRankRequirements(tracker).errors).toEqual([])
+          for (const w of warnings) warn(tracker.slug, w)
+        })
+
         it("has valid announceHosts", () => {
           expect(validateAnnounceHosts(tracker)).toEqual([])
         })
@@ -345,6 +406,22 @@ describe("tracker registry", () => {
 
   it("has at least 2 trackers", () => {
     expect(TRACKER_REGISTRY.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("has no unreferenced logo files", () => {
+    const referenced = new Set(
+      ALL_TRACKERS.map((tracker) => tracker.logo)
+        .filter((logo): logo is string => Boolean(logo))
+        .map((logo) => path.basename(logo))
+    )
+    // The MAM mouse-hole card ships its own mark outside the registry.
+    const nonRegistry = new Set(["mousehole_logo.svg"])
+    const files = fs
+      .readdirSync(LOGO_DIR)
+      .filter((file) => /\.(svg|png)$/i.test(file))
+      .filter((file) => !referenced.has(file) && !nonRegistry.has(file))
+
+    expect(files, `Unreferenced logo files: ${files.join(", ")}`).toEqual([])
   })
 
   describe("gazelle auth styles", () => {

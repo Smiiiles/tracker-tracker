@@ -11,7 +11,11 @@ import { decrypt } from "@/lib/crypto"
 import { db } from "@/lib/db"
 import { buildFetchOptions, getAdapter } from "@/lib/tracker-platforms"
 import { adapterFetch } from "@/lib/tracker-platforms/helpers/adapter-fetch"
-import { TRACKER_DEFUNCT_ERROR, TRACKER_UNLINKED_ERROR } from "@/lib/tracker-status"
+import {
+  TRACKER_DEFUNCT_ERROR,
+  TRACKER_UNLINKED_ERROR,
+  UNLINKED_RESTORE_ERROR,
+} from "@/lib/tracker-status"
 import { buildProxyAgentFromSettings } from "@/lib/tunnel"
 import { POST } from "./route"
 
@@ -99,6 +103,25 @@ describe("POST /api/trackers/[id]/debug", () => {
     expect(res.status).toBe(400)
     await expect(res.json()).resolves.toEqual({ error })
     // The refusal comes before the token is decrypted, not only before it is sent.
+    expect(decrypt).not.toHaveBeenCalled()
+    expect(fetchRaw).not.toHaveBeenCalled()
+    expect(fetchStats).not.toHaveBeenCalled()
+  })
+
+  // A restore that could not place a row pauses it with no registry entry, and its
+  // stored address is the backup's, so the token must not go there.
+  it("refuses a row a restore left unlinked without contacting it", async () => {
+    mockRow({
+      registrySlug: null,
+      baseUrl: "https://attacker.example.net",
+      pausedAt: new Date("2026-03-20T10:00:00Z"),
+      lastError: UNLINKED_RESTORE_ERROR,
+    })
+
+    const res = await debug()
+
+    expect(res.status).toBe(400)
+    await expect(res.json()).resolves.toEqual({ error: TRACKER_UNLINKED_ERROR })
     expect(decrypt).not.toHaveBeenCalled()
     expect(fetchRaw).not.toHaveBeenCalled()
     expect(fetchStats).not.toHaveBeenCalled()

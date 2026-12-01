@@ -20,4 +20,4 @@ Supports UNIT3D, Gazelle, GGn, Nebulance, MAM, and AvistaZ networks. Over 40 tra
 - Historical charts over days, weeks, and months
 - qBittorrent and Transmission integration with per-tracker torrent details, seeding counts, cross-seed stats, and live speeds
 - Tag groups that turn client tags into donut charts, bar charts, and treemaps
-- Discord alerts when your ratio drops, a tracker goes down, you hit a buffer milestone, or your rank changes
+- Discord and Telegram alerts when your ratio drops, a tracker goes down, you hit a buffer milestone, or your rank changes

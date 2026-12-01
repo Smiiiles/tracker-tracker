@@ -6,6 +6,7 @@
 // client bundle.
 
 import type { PlatformType } from "@/data/platform-types"
+import type { ProfileReadRecord } from "@/lib/profile-reading/types"
 
 export interface TrackerStats {
   username: string
@@ -29,6 +30,8 @@ export interface TrackerStats {
   remoteUserId?: number
   joinedDate?: string
   lastAccessDate?: string
+  /** The API field or page row that supplied lastAccessDate. */
+  lastAccessField?: string
   shareScore?: number
   avatarUrl?: string
   // Declared once, below, so a new meta type cannot be added to one list and
@@ -125,6 +128,10 @@ export interface MamPlatformMeta {
   openTickets?: number
   pendingRequests?: number
   unreadTopics?: number
+  /** `snatch_summary.upAct.count + upInact.count`. */
+  uploads?: number
+  /** Sum of the seeding categories, only when every included category reported a size. */
+  seedSizeBytes?: number
 }
 
 export interface DigitalCorePlatformMeta {
@@ -135,6 +142,8 @@ export interface DigitalCorePlatformMeta {
   invites?: number
   invitees?: number
   leechBonus?: number
+  /** Bytes currently seeding, from `user.currentGbSeed` on /api/v1/status. */
+  seedSizeBytes?: number
   uploadedReal?: number
   downloadedReal?: number
   torrents?: number
@@ -244,6 +253,87 @@ export interface C411PlatformMeta {
 }
 
 /**
+ * M-Team adds a VIP flag next to the standard stats.
+ */
+export interface MteamPlatformMeta {
+  vip?: boolean
+  /** `uploadCount` from `/api/tracker/myPeerStatistics`. */
+  uploads?: number
+  /** `seederSize` from `/api/tracker/myPeerStatistics`, in bytes. */
+  seedSizeBytes?: number
+  /**
+   * `memberStatus.lastBrowse`, YYYY-MM-DD. Kept beside the login date because
+   * the two differ: any request refreshes the browse date, including this
+   * app's own polls, while only a real login moves the login date.
+   */
+  lastBrowseDate?: string
+}
+
+/** TorrentLeech's top bar carries the seeded size beside the count. */
+export interface TorrentleechPlatformMeta {
+  seedSizeBytes?: number
+}
+
+/**
+ * Portugas exposes a few extra figures in its profile sidebar.
+ */
+export interface PortugasPlatformMeta {
+  invites?: number
+  /** H&R warnings currently on the account, from "Contagem de HnR". */
+  hnrCount?: number
+  /** Bytes currently seeding, from "Tamanho das Sementes". */
+  seedSizeBytes?: number
+  /** Real ratio, before BON credits, from "Real Rácio". */
+  realRatio?: number
+}
+
+/**
+ * CarPT is NexusPHP, whose profile carries a few figures the header omits.
+ */
+export interface CarptPlatformMeta {
+  /** 做种积分 (seeding points). */
+  seedingPoints?: number
+  /** H&R torrents still under investigation (考察中). */
+  hnrUnderInvestigation?: number
+  /** H&R warning limit shown next to the counts (20). */
+  hnrLimit?: number
+  torrentComments?: number
+  forumPosts?: number
+}
+
+/**
+ * V3X reports the ratio floor and the H&R limit in the same payload.
+ */
+export interface V3xPlatformMeta {
+  /** Hard ratio floor; downloads block below it. */
+  ratioFloor?: number
+  /** Ratio the site starts warning at. */
+  ratioWarnAt?: number
+  /** Site's own health label for the current ratio ("ok", ...). */
+  ratioLevel?: string
+  /** Active H&R limit before sanctions. */
+  hnrMax?: number
+  /** Total seed time in seconds. */
+  seedTimeSeconds?: number
+  /** Real downloaded bytes, before credits. */
+  downloadedReal?: number
+  /** Gamification level. */
+  level?: number
+  /** Total XP. */
+  xp?: number
+  /** Prestige stars after a level-100 reset. */
+  prestige?: number
+  /** XP earned inside the current level. */
+  xpInto?: number
+  /** XP the current level needs in total. */
+  xpNeed?: number
+  /** Consecutive daily logins. */
+  loginStreak?: number
+  /** Consecutive days with a seed. */
+  seedStreak?: number
+}
+
+/**
  * Figures from `/api/stats/personal` that fit no TrackerStats field. The units
  * follow the invented test fixture until a live response confirms them. Plain
  * numbers: platformMeta is JSON-serialized, and bigint does not survive JSON.
@@ -273,6 +363,40 @@ export interface AnimeBytesPlatformMeta {
   freeleechUntil?: number
 }
 
+/**
+ * CZTeam is a customised NexusPHP build whose public pages print more than the
+ * header block allocates fields for.
+ */
+export interface CzteamPlatformMeta {
+  /** "Avg seedtime": total seed time divided by snatched torrents, in seconds. */
+  avgSeedTimeSeconds?: number
+  /** "Total seedtime" across every torrent, in seconds. */
+  totalSeedTimeSeconds?: number
+  /** "Completed seeds": torrents seeded for at least seven days. */
+  completedSeeds?: number
+  /** Torrents the account has uploaded, from the activity summary. */
+  uploads?: number
+}
+
+/**
+ * TeamHD is a NexusPHP fork with no user API; seeding totals come from
+ * bprate.php, which the welcome block does not carry.
+ */
+export interface TeamhdPlatformMeta {
+  /** Seeding size from bprate.php, in bytes. */
+  seedSizeBytes?: number
+  /** Unread private messages the header counter reports. */
+  unreadMessages?: number
+}
+
+/**
+ * P49 daily profile read. Platform-agnostic: every supported tracker stores the
+ * same latest-only record beside whatever its adapter wrote.
+ */
+export interface ProfileReadPlatformMeta {
+  profileRead?: ProfileReadRecord
+}
+
 /** Union of all platform-specific metadata types */
 export type PlatformMeta =
   | GGnPlatformMeta
@@ -286,7 +410,15 @@ export type PlatformMeta =
   | Unit3dPlatformMeta
   | RetrotoonPlatformMeta
   | C411PlatformMeta
+  | MteamPlatformMeta
+  | TorrentleechPlatformMeta
+  | PortugasPlatformMeta
+  | CarptPlatformMeta
+  | V3xPlatformMeta
   | AnimeBytesPlatformMeta
+  | CzteamPlatformMeta
+  | TeamhdPlatformMeta
+  | ProfileReadPlatformMeta
 
 /** Maps platformType string → the corresponding PlatformMeta variant */
 export interface PlatformMetaMap {
@@ -301,7 +433,14 @@ export interface PlatformMetaMap {
   unit3d: Unit3dPlatformMeta
   retrotoon: RetrotoonPlatformMeta
   c411: C411PlatformMeta
+  mteam: MteamPlatformMeta
+  torrentleech: TorrentleechPlatformMeta
+  portugas: PortugasPlatformMeta
+  carpt: CarptPlatformMeta
+  v3x: V3xPlatformMeta
   animebytes: AnimeBytesPlatformMeta
+  czteam: CzteamPlatformMeta
+  teamhd: TeamhdPlatformMeta
 }
 
 /**

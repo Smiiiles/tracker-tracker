@@ -112,10 +112,7 @@ function buildRiverOption(
           fontSize: CHART_THEME.fontSizeCompact,
         },
         emphasis: {
-          itemStyle: {
-            shadowBlur: 20,
-            shadowColor: "rgba(0, 0, 0, 0.4)",
-          },
+          itemStyle: {},
         },
       },
     ],

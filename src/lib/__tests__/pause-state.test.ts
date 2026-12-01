@@ -8,6 +8,7 @@ import {
 } from "@/lib/error-utils"
 import {
   getPauseState,
+  isRestorePaused,
   isRetryablePollError,
   isRetryingPause,
   pauseRetryDueAt,
@@ -210,5 +211,33 @@ describe("pauseRetryRunsAt", () => {
 
   it("has no time without a failure time", () => {
     expect(runsAt(null)).toBeNull()
+  })
+})
+
+describe("isRestorePaused", () => {
+  const restored = {
+    pausedAt: new Date("2026-03-20T10:00:00Z"),
+    registrySlug: null,
+    lastError: UNLINKED_RESTORE_ERROR,
+  }
+
+  it("recognises the marker a restore writes on an unlinked row", () => {
+    expect(isRestorePaused(restored)).toBe(true)
+  })
+
+  it("does not treat an ordinary failure pause as a restore pause", () => {
+    expect(isRestorePaused({ ...restored, lastError: "Connection refused" })).toBe(false)
+  })
+
+  it("does not treat a linked row as a restore pause, so the backfill can resume it", () => {
+    expect(isRestorePaused({ ...restored, registrySlug: "redacted" })).toBe(false)
+  })
+
+  it("does not treat a resumed row as a restore pause", () => {
+    expect(isRestorePaused({ ...restored, pausedAt: null })).toBe(false)
+  })
+
+  it("does not treat a user pause as a restore pause", () => {
+    expect(isRestorePaused({ ...restored, pausedAt: null, registrySlug: null })).toBe(false)
   })
 })

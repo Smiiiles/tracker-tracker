@@ -32,6 +32,9 @@ vi.mock("@/lib/db/schema", () => ({
   clientUptimeBuckets: {},
   dismissedAlerts: {},
   notificationTargets: {},
+  notificationDeliveryState: {},
+  trackerDailyCheckpoints: {},
+  torrentDailyCheckpoints: {},
   backupHistory: {},
 }))
 
@@ -49,6 +52,15 @@ import { db } from "@/lib/db"
 // Helpers
 // ---------------------------------------------------------------------------
 
+// A v2 file's counts must match its arrays, so a test that adds rows syncs them.
+function withCounts<T extends Record<string, unknown>>(p: T): T {
+  const counts = (p.manifest as { counts: Record<string, number> }).counts
+  for (const field of Object.keys(counts)) {
+    if (Array.isArray(p[field])) counts[field] = (p[field] as unknown[]).length
+  }
+  return p
+}
+
 function validPayload() {
   return {
     manifest: {
@@ -65,6 +77,14 @@ function validPayload() {
         tagGroups: 0,
         tagGroupMembers: 0,
         clientSnapshots: 0,
+        clientUptimeBuckets: 0,
+        appCoverageGaps: 0,
+        trackerOutages: 0,
+        dismissedAlerts: 0,
+        notificationTargets: 0,
+        notificationDeliveryState: 0,
+        trackerDailyCheckpoints: 0,
+        torrentDailyCheckpoints: 0,
       },
     },
     settings: {
@@ -120,6 +140,13 @@ function validPayload() {
     tagGroupMembers: [],
     clientSnapshots: [],
     clientUptimeBuckets: [],
+    appCoverageGaps: [],
+    trackerOutages: [],
+    dismissedAlerts: [],
+    notificationTargets: [],
+    notificationDeliveryState: [],
+    trackerDailyCheckpoints: [],
+    torrentDailyCheckpoints: [],
   }
 }
 
@@ -130,6 +157,89 @@ function validPayload() {
 describe("validateBackupJson", () => {
   it("accepts a valid payload", () => {
     expect(() => validateBackupJson(validPayload())).not.toThrow()
+  })
+
+  it("accepts a v1 payload without durable history", () => {
+    const p = validPayload() as unknown as Record<string, unknown>
+    p.manifest = { ...(p.manifest as Record<string, unknown>), version: 1 }
+    for (const field of [
+      "notificationDeliveryState",
+      "trackerDailyCheckpoints",
+      "torrentDailyCheckpoints",
+    ]) {
+      delete p[field]
+    }
+    expect(() => validateBackupJson(p)).not.toThrow()
+  })
+
+  it("rejects a v1 payload that carries v2 history fields", () => {
+    const p = validPayload() as unknown as Record<string, unknown>
+    p.manifest = { ...(p.manifest as Record<string, unknown>), version: 1 }
+    expect(() => validateBackupJson(p)).toThrow("must not contain notificationDeliveryState")
+  })
+
+  it("rejects a v2 payload missing a history field", () => {
+    const p = validPayload() as unknown as Record<string, unknown>
+    delete p.notificationDeliveryState
+    expect(() => validateBackupJson(p)).toThrow("notificationDeliveryState must be an array")
+  })
+
+  it("rejects a v2 count that does not match the array length", () => {
+    const p = validPayload()
+    p.manifest.counts.trackerDailyCheckpoints = 1
+    expect(() => validateBackupJson(p)).toThrow("manifest.counts.trackerDailyCheckpoints")
+  })
+
+  it("rejects an unsupported version before any restore work", () => {
+    const p = validPayload()
+    p.manifest.version = 3 as typeof p.manifest.version
+    expect(() => validateBackupJson(p)).toThrow("unsupported backup version 3")
+  })
+
+  it("rejects duplicate v2 checkpoint rows", () => {
+    const p = validPayload() as unknown as Record<string, unknown>
+    p.trackerDailyCheckpoints = [
+      {
+        id: 1,
+        trackerId: 1,
+        checkpointDate: "2026-01-01",
+        uploadedBytesEnd: "1000",
+        downloadedBytesEnd: "500",
+        bufferBytesEnd: null,
+        ratioEnd: 2,
+        seedbonusEnd: 100,
+        snapshotCount: 1,
+      },
+      {
+        id: 2,
+        trackerId: 1,
+        checkpointDate: "2026-01-01",
+        uploadedBytesEnd: "1000",
+        downloadedBytesEnd: "500",
+        bufferBytesEnd: null,
+        ratioEnd: 2,
+        seedbonusEnd: 100,
+        snapshotCount: 1,
+      },
+    ]
+    ;(p.manifest as { counts: Record<string, number> }).counts.trackerDailyCheckpoints = 2
+    expect(() => validateBackupJson(p)).toThrow("duplicate trackerDailyCheckpoints row")
+  })
+
+  it("rejects a v2 delivery row pointing at a missing target", () => {
+    const p = validPayload() as unknown as Record<string, unknown>
+    p.notificationDeliveryState = [
+      {
+        id: 1,
+        targetId: 99,
+        trackerId: null,
+        eventType: "ratio_drop",
+        lastNotifiedAt: "2026-01-01T00:00:00.000Z",
+        snoozedUntil: null,
+      },
+    ]
+    ;(p.manifest as { counts: Record<string, number> }).counts.notificationDeliveryState = 1
+    expect(() => validateBackupJson(p)).toThrow("references a missing row")
   })
 
   it("rejects null payload", () => {
@@ -246,6 +356,33 @@ describe("validateBackupJson", () => {
     expect(() => validateBackupJson(p)).not.toThrow()
   })
 
+  // A platform type chooses the adapter, so the restore must not seed a value
+  // the client routes would refuse.
+  it("rejects a tracker with an unknown platformType", () => {
+    const p = validPayload()
+    ;(p.trackers[0] as Record<string, unknown>).platformType = "not-a-platform"
+    expect(() => validateBackupJson(p)).toThrow("trackers[0].platformType must be one of")
+  })
+
+  it("rejects a non-string platformType", () => {
+    const p = validPayload()
+    ;(p.trackers[0] as Record<string, unknown>).platformType = 42
+    expect(() => validateBackupJson(p)).toThrow("trackers[0].platformType must be a string")
+  })
+
+  it("rejects a non-string apiPath", () => {
+    const p = validPayload()
+    ;(p.trackers[0] as Record<string, unknown>).apiPath = 42
+    expect(() => validateBackupJson(p)).toThrow("trackers[0].apiPath must be a string")
+  })
+
+  it("accepts a tracker without apiPath or platformType (older backups)", () => {
+    const p = validPayload()
+    delete (p.trackers[0] as Record<string, unknown>).apiPath
+    delete (p.trackers[0] as Record<string, unknown>).platformType
+    expect(() => validateBackupJson(p)).not.toThrow()
+  })
+
   it("rejects invalid hex color", () => {
     const p = validPayload()
     ;(p.trackers[0] as Record<string, unknown>).color = "red"
@@ -275,9 +412,21 @@ describe("validateBackupJson", () => {
 
   function withBigInt(table: string, field: string, value: unknown) {
     const p = validPayload() as unknown as Record<string, unknown>
+    p.downloadClients = [
+      {
+        id: 1,
+        host: "192.168.1.1",
+        port: 8080,
+        type: "qbittorrent",
+        encryptedUsername: "enc",
+        encryptedPassword: "enc",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-03-09T00:00:00.000Z",
+      },
+    ]
     p.clientSnapshots = [{ id: 1, clientId: 1, polledAt: "2026-01-01T00:00:00.000Z" }]
     ;(p[table] as Record<string, unknown>[])[0][field] = value
-    return p
+    return withCounts(p)
   }
 
   it.each(
@@ -392,13 +541,13 @@ describe("validateBackupJson", () => {
   it("accepts a download client without authMethod", () => {
     const p = validPayload() as unknown as Record<string, unknown>
     p.downloadClients = [validClient()]
-    expect(() => validateBackupJson(p)).not.toThrow()
+    expect(() => validateBackupJson(withCounts(p))).not.toThrow()
   })
 
   it("accepts an API key on a qBittorrent client", () => {
     const p = validPayload() as unknown as Record<string, unknown>
     p.downloadClients = [{ ...validClient(), authMethod: "apikey" }]
-    expect(() => validateBackupJson(p)).not.toThrow()
+    expect(() => validateBackupJson(withCounts(p))).not.toThrow()
   })
 
   // The Prowlarr routes refuse these, so a restore must not store them either.
@@ -470,7 +619,7 @@ describe("validateBackupJson", () => {
         updatedAt: stamp,
       },
     ]
-    return p
+    return withCounts(p)
   }
 
   // Sets `field` on settings or on the first row of `table`, and returns its label.
@@ -796,6 +945,19 @@ describe("app liveness ledger exclusion", () => {
     vi.mocked(db.select).mockImplementation(emptySelectMock())
   })
 
+  it("exports v2 with explicit durable history arrays", async () => {
+    const payload = await generateBackupPayload()
+    expect(payload.manifest.version).toBe(CURRENT_BACKUP_VERSION)
+    expect(payload.notificationDeliveryState).toEqual([])
+    expect(payload.trackerDailyCheckpoints).toEqual([])
+    expect(payload.torrentDailyCheckpoints).toEqual([])
+    expect(payload.manifest.counts).toMatchObject({
+      notificationDeliveryState: 0,
+      trackerDailyCheckpoints: 0,
+      torrentDailyCheckpoints: 0,
+    })
+  })
+
   it("does NOT carry app_liveness", async () => {
     const payload = await generateBackupPayload()
     expect(payload).not.toHaveProperty("appLiveness")
@@ -853,6 +1015,8 @@ describe("appCoverageGaps validation", () => {
         reason: "shutdown",
       },
     ]
+    const manifest = payload.manifest as { counts: Record<string, number> }
+    manifest.counts.appCoverageGaps = 1
     expect(() => validateBackupJson(payload)).not.toThrow()
   })
 })

@@ -1,7 +1,7 @@
 // src/app/(auth)/trackers/[id]/TrackerDetailClient.tsx
 "use client"
 
-import clsx from "clsx"
+import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import { CHART_THEME } from "@/components/charts/lib/theme"
@@ -13,14 +13,23 @@ import { TrackerSettingsSheet } from "@/components/TrackerSettingsSheet"
 import { AnalyticsTab } from "@/components/tracker-detail/AnalyticsTab"
 import type { DebugData } from "@/components/tracker-detail/DebugResponseDialog"
 import { DebugResponseDialog } from "@/components/tracker-detail/DebugResponseDialog"
+import { RankGoalPanel } from "@/components/tracker-detail/RankGoalPanel"
 import { resolveSlots } from "@/components/tracker-detail/resolve-slots"
 import { TrackerDetailHeader } from "@/components/tracker-detail/TrackerDetailHeader"
 import { TrackerInfoTab } from "@/components/tracker-detail/TrackerInfoTab"
 import { TrackerStatusBanner } from "@/components/tracker-detail/TrackerStatusBanner"
+import { TabBar } from "@/components/ui"
 import { registryBonusName, registryEntryFor } from "@/data/tracker-registry"
 import { useTrackerTorrents } from "@/hooks/useTrackerTorrents"
 import { hexToRgba } from "@/lib/color-utils"
 import { computeDelta, ratioTrend24h } from "@/lib/data-transforms"
+import { localDateStr } from "@/lib/formatters"
+import { trackerQueryOptions } from "@/lib/query-options"
+import type { RankMetric } from "@/lib/rank-goals"
+import type { RankManualValue, RankManualValuesByTracker } from "@/lib/rank-manual-values"
+import { putRankManualValue } from "@/lib/rank-manual-values-client"
+import { buildRankObservations } from "@/lib/rank-observations"
+import { buildRankGoalSummaries, parseSavedRankGoals } from "@/lib/rank-summary"
 import { PAUSE_RESET } from "@/lib/tracker-status"
 import type {
   DayRange,
@@ -50,6 +59,8 @@ interface TrackerDetailClientProps {
   initialRecentSnapshots: Snapshot[]
   initialTagGroups: TagGroup[]
   initialQbitmanageConfig: { enabled: boolean; tags: QbitmanageTagConfig } | null
+  initialRankGoals: string | null
+  initialRankManualValues: RankManualValuesByTracker
   initialTab?: string | null
 }
 
@@ -60,9 +71,12 @@ export function TrackerDetailClient({
   initialRecentSnapshots,
   initialTagGroups,
   initialQbitmanageConfig,
+  initialRankGoals,
+  initialRankManualValues,
   initialTab: initialTabProp,
 }: TrackerDetailClientProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const id = String(trackerId)
 
   const initialTab = VALID_TABS.includes(initialTabProp as Tab)
@@ -85,7 +99,11 @@ export function TrackerDetailClient({
   const [debugLoading, setDebugLoading] = useState(false)
   const [debugError, setDebugError] = useState<string | null>(null)
   const [pauseLoading, setPauseLoading] = useState(false)
+  const [markLoginLoading, setMarkLoginLoading] = useState(false)
   const [settingsSaves, setSettingsSaves] = useState(0)
+  const [savedRankGoals, setSavedRankGoals] = useState(() => parseSavedRankGoals(initialRankGoals))
+  const [rankManualValues, setRankManualValues] =
+    useState<RankManualValuesByTracker>(initialRankManualValues)
 
   const torrentData = useTrackerTorrents({
     trackerId,
@@ -129,13 +147,27 @@ export function TrackerDetailClient({
     setTracker(updated)
   }
 
+  const syncTrackerCache = useCallback(
+    (next: TrackerSummary) => {
+      queryClient.setQueryData<TrackerSummary[]>(trackerQueryOptions.queryKey, (prev) =>
+        prev ? prev.map((t) => (t.id === next.id ? next : t)) : prev
+      )
+      queryClient.invalidateQueries({ queryKey: trackerQueryOptions.queryKey })
+    },
+    [queryClient]
+  )
+
   async function handleResume() {
     setPollError(null)
     try {
       const res = await fetch(`/api/trackers/${id}/resume`, { method: "POST" })
       if (res.ok) {
         const trackerRes = await fetch(`/api/trackers/${id}`)
-        if (trackerRes.ok) setTracker(await trackerRes.json())
+        if (trackerRes.ok) {
+          const updated = (await trackerRes.json()) as TrackerSummary
+          setTracker(updated)
+          syncTrackerCache(updated)
+        }
       } else {
         const body = await res.json().catch(() => ({ error: "Resume failed" }))
         setPollError((body as { error?: string }).error ?? "Failed to resume polling")
@@ -163,12 +195,34 @@ export function TrackerDetailClient({
         body: JSON.stringify({ pollingPaused: !wasPaused }),
       })
       if (!res.ok) throw new Error("Failed to toggle pause")
-      setTracker(await res.json())
+      const updated = (await res.json()) as TrackerSummary
+      setTracker(updated)
+      syncTrackerCache(updated)
     } catch {
       setTracker((prev) => ({ ...prev, userPausedAt: originalUserPausedAt }))
       setPollError("Failed to toggle pause. Please try again")
     } finally {
       setPauseLoading(false)
+    }
+  }
+
+  async function handleMarkLoginToday() {
+    setMarkLoginLoading(true)
+    setPollError(null)
+    try {
+      const res = await fetch(`/api/trackers/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lastAccessAt: localDateStr() }),
+      })
+      if (!res.ok) throw new Error("Failed to mark login")
+      const updated = (await res.json()) as TrackerSummary
+      setTracker(updated)
+      syncTrackerCache(updated)
+    } catch {
+      setPollError("Failed to mark login today. Please try again.")
+    } finally {
+      setMarkLoginLoading(false)
     }
   }
 
@@ -186,7 +240,11 @@ export function TrackerDetailClient({
           fetch(`/api/trackers/${id}/snapshots?days=0`),
           fetch(`/api/trackers/${id}/snapshots?days=2`),
         ])
-        if (trackerRes.ok) setTracker(await trackerRes.json())
+        if (trackerRes.ok) {
+          const updated = (await trackerRes.json()) as TrackerSummary
+          setTracker(updated)
+          syncTrackerCache(updated)
+        }
         if (allTimeRes.ok) setAllTimeSnapshots(await allTimeRes.json())
         if (recentRes.ok) setRecentSnapshots(await recentRes.json())
       }
@@ -265,13 +323,68 @@ export function TrackerDetailClient({
     }
   }, [tracker, latestSnapshot, registryEntry, tc])
 
+  const rankSummary = useMemo(
+    () =>
+      buildRankGoalSummaries([tracker], savedRankGoals, new Date(), {
+        [String(trackerId)]: rankManualValues[String(trackerId)] ?? {},
+      })[0] ?? null,
+    [tracker, savedRankGoals, rankManualValues, trackerId]
+  )
+
+  const rankObservations = useMemo(
+    () =>
+      buildRankObservations({
+        latestStats: stats,
+        lastPolledAt: tracker.lastPolledAt,
+        platformType: tracker.platformType,
+        platformMeta: tracker.platformMeta,
+        now: new Date(),
+      }),
+    [stats, tracker.lastPolledAt, tracker.platformMeta, tracker.platformType]
+  )
+
+  const saveRankTarget = useCallback(
+    async (target: string | null) => {
+      const updated = { ...savedRankGoals }
+      if (target) {
+        updated[String(trackerId)] = { targetRank: target }
+      } else {
+        delete updated[String(trackerId)]
+      }
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rankGoals: updated }),
+      })
+      if (!res.ok) throw new Error("Could not save the rank target")
+      setSavedRankGoals(updated)
+    },
+    [savedRankGoals, trackerId]
+  )
+
+  const saveManualValue = useCallback(
+    async (metric: RankMetric, value: RankManualValue) => {
+      const next = await putRankManualValue(trackerId, metric, value)
+      setRankManualValues(next)
+    },
+    [trackerId]
+  )
+
+  const clearManualValue = useCallback(
+    async (metric: RankMetric) => {
+      const next = await putRankManualValue(trackerId, metric, null)
+      setRankManualValues(next)
+    },
+    [trackerId]
+  )
+
   const gazelleMeta: GazellePlatformMeta | null =
     tracker.platformType === "gazelle" ? (tracker.platformMeta as GazellePlatformMeta | null) : null
 
   const tabs = TRACKER_DETAIL_TABS
 
   return (
-    <div className="flex flex-col gap-10 max-w-6xl mx-auto pb-24" style={trackerStyle}>
+    <div className="flex flex-col gap-10 pb-24" style={trackerStyle} data-page-frame>
       {/* Header */}
       <TrackerDetailHeader
         tracker={tracker}
@@ -287,16 +400,46 @@ export function TrackerDetailClient({
         badgeSlots={badgeSlots}
         onTogglePause={handleTogglePause}
         pauseLoading={pauseLoading}
+        onMarkLoginToday={handleMarkLoginToday}
+        markLoginLoading={markLoginLoading}
         settingsSaves={settingsSaves}
+        rankSummary={rankSummary}
       />
 
       {/* Rank Progression */}
       <RankProgress
         userClasses={registryEntry?.userClasses ?? []}
+        rankPaths={registryEntry?.rankPaths}
         currentRank={stats?.group ?? null}
         snapshots={allTimeSnapshots}
-        accentColor={tc}
         joinedAt={tracker.joinedAt}
+        savedTargetRank={savedRankGoals[String(trackerId)]?.targetRank ?? null}
+        onSetTarget={saveRankTarget}
+        observations={rankObservations}
+        manualValues={rankManualValues[String(trackerId)] ?? {}}
+        now={new Date()}
+      />
+
+      <RankGoalPanel
+        trackerId={tracker.id}
+        trackerName={tracker.name}
+        registrySlug={tracker.registrySlug}
+        userClasses={registryEntry?.userClasses ?? []}
+        rankPaths={registryEntry?.rankPaths}
+        currentRank={stats?.group ?? null}
+        stats={stats}
+        joinedAt={tracker.joinedAt}
+        lastPolledAt={tracker.lastPolledAt}
+        accentColor={tc}
+        platformType={tracker.platformType}
+        platformMeta={tracker.platformMeta}
+        profileReadingEnabled={tracker.profileReadingEnabled}
+        hasProfileCookie={tracker.hasProfileCookie}
+        initialSavedGoals={savedRankGoals}
+        onSavedGoalsChange={setSavedRankGoals}
+        manualValues={rankManualValues[String(trackerId)] ?? {}}
+        onSaveManualValue={saveManualValue}
+        onClearManualValue={clearManualValue}
       />
 
       {/* Shutdown notice. Ranks above the pause/error banners because a defunct
@@ -320,24 +463,7 @@ export function TrackerDetailClient({
       />
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-border">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => handleTabChange(tab.key)}
-            className={clsx(
-              "px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors duration-150 cursor-pointer -mb-px whitespace-nowrap",
-              activeTab === tab.key
-                ? "text-primary border-b-2"
-                : "text-tertiary hover:text-secondary"
-            )}
-            style={activeTab === tab.key ? { borderColor: tc } : undefined}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <TabBar tabs={tabs} activeTab={activeTab} onChange={handleTabChange} />
 
       {/* Tab content */}
       {activeTab === "analytics" && (
@@ -353,6 +479,8 @@ export function TrackerDetailClient({
           delta={delta}
           ratioTrend={ratioTrend}
           bonusName={registryBonusName(registryEntry)}
+          userClasses={registryEntry?.userClasses ?? []}
+          rankPaths={registryEntry?.rankPaths}
           statCardSlots={statCardSlots}
           progressSlots={progressSlots}
         />

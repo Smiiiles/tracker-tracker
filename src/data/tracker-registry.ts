@@ -1,9 +1,15 @@
 // src/data/tracker-registry.ts
 
 import type { PlatformType } from "@/data/platform-types"
+import type { RankRequirementGroup } from "@/lib/rank-goals"
 import type { SatisfactionMode } from "@/lib/satisfaction"
 import type { TrackerCredentialFieldDefinition } from "@/lib/tracker-credentials/types"
-import type { GazelleAuthStyle, NebulanceAuthParam, Unit3dAuthStyle } from "./platform-types"
+import type {
+  GazelleAuthStyle,
+  HeaderAuthStyle,
+  NebulanceAuthParam,
+  Unit3dAuthStyle,
+} from "./platform-types"
 import { ALL_TRACKERS } from "./trackers"
 
 export interface ReleaseGroup {
@@ -26,9 +32,18 @@ export interface RankPerk {
   label: string
 }
 
+/** One branch of a rank ladder that splits after a shared prefix. */
+export interface TrackerRankPath {
+  id: string
+  label: string
+  description?: string
+}
+
 export interface TrackerUserClass {
   name: string
   requirements?: string
+  /** Structured conditions only where the source states a clear threshold. */
+  structured?: RankRequirementGroup
   perks?: RankPerk[]
   icon?: string
   /**
@@ -42,9 +57,58 @@ export interface TrackerUserClass {
    * than inferred from the name.
    */
   outsideLadder?: "above" | "below"
+  /**
+   * Id of the branch this class belongs to when the ladder splits. Unset on
+   * the shared prefix; requires the entry to declare `rankPaths`.
+   */
+  path?: string
+}
+
+export type RuleSource = "manual" | "api" | "snapshot" | "profile" | "unknown"
+
+/** What the timestamp beside a value actually describes. */
+export type RuleTimestampKind = "metric" | "snapshot" | "unknown"
+
+export type RuleFreshness = "fresh" | "stale" | "unknown"
+
+export interface RuleProvenance {
+  source: RuleSource
+  /** ISO 8601 instant with an explicit source. Never inferred from a poll. */
+  verifiedAt: string | null
+  timestampKind: RuleTimestampKind
+  freshness: RuleFreshness
+  note?: string
+}
+
+/**
+ * Provenance is tracked only for fields consumed by actions and the
+ * calculator. An absent block means "not verified", not "verified just now".
+ * A snapshot timestamp describes the snapshot, not independent per-metric
+ * checks, which is why `timestampKind` is separate from `freshness`.
+ */
+export interface TrackerRulesProvenance {
+  accountRatio?: RuleProvenance
+  torrentRatio?: RuleProvenance
+  accountedTransfer?: RuleProvenance
+  hitAndRun?: RuleProvenance
+  login?: RuleProvenance
+  seeding?: RuleProvenance
 }
 
 export interface TrackerRules {
+  /**
+   * Account-wide minimum. 0 = a known "no minimum"; null/undefined = unknown.
+   * Read through `resolveTrackerRules`, not directly, so legacy entries keep
+   * their historical meaning.
+   */
+  requiredAccountRatio?: number | null
+  /**
+   * Per-torrent ratio required for H&R/seed satisfaction. 0 = known "ratio is
+   * not a route"; null/undefined = unknown. This is deliberately separate from
+   * the account minimum.
+   */
+  requiredTorrentRatio?: number | null
+  /** Legacy account-level field. Kept for read compatibility during P03. */
   minimumRatio: number // 0 = no minimum
   seedTimeHours: number // 0 = no minimum
   /**
@@ -63,6 +127,16 @@ export interface TrackerRules {
   fulfillmentPeriodHours?: number // null = not applicable
   hnrBanLimit?: number // null = not applicable
   fullRulesMarkdown?: string[]
+  provenance?: TrackerRulesProvenance
+}
+
+export interface TrackerRankRequirementsSource {
+  url: string | null
+  title: string
+  accessedAt: string | null
+  sourceLastModified: string | null
+  verification: "published" | "unresolved"
+  note: string
 }
 
 export interface TrackerRegistryEntry {
@@ -76,6 +150,12 @@ export interface TrackerRegistryEntry {
   specialty: string
   contentCategories: string[]
   userClasses: TrackerUserClass[]
+  /** Source and provenance for structured user-class requirements. */
+  rankRequirementsSource?: TrackerRankRequirementsSource
+  rankProgression?: "automatic" | "manual" | "mixed" | "unknown"
+  rankUnresolved?: string[]
+  /** Optional branches for ladders that split after a shared prefix. */
+  rankPaths?: TrackerRankPath[]
   releaseGroups: (string | ReleaseGroup)[]
   notableMembers: string[]
   bannedGroups?: string[]
@@ -135,6 +215,10 @@ export interface TrackerRegistryEntry {
   gazelleAuthStyle?: GazelleAuthStyle
   gazelleEnrich?: boolean
   unit3dAuthStyle?: Unit3dAuthStyle
+  /** APIME only. "raw" (the default) sends the key bare, "bearer" prefixes it. */
+  apimeAuthStyle?: HeaderAuthStyle
+  /** APIME only. Numeric class id the API reports -> the site's class name. */
+  apimeClassMap?: Record<string, string>
   /** Anthelion spells the key parameter without an underscore. Defaults to api_key. */
   nebulanceAuthParam?: NebulanceAuthParam
   /**

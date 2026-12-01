@@ -99,7 +99,7 @@ beforeEach(() => {
   table = []
   trackerSelects = []
   vi.mocked(db.selectDistinctOn).mockImplementation((() => ({
-    from: () => ({ orderBy: async () => [] }),
+    from: () => ({ where: () => ({ orderBy: async () => [] }) }),
   })) as never)
   vi.mocked(db.select).mockImplementation(((projection?: Record<string, unknown>) => ({
     from: (source: unknown) => {

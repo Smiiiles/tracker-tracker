@@ -4,8 +4,8 @@
 // formatRatio, formatAccountAge, formatJoinedDate, formatStatValue,
 // formatDuration, formatUnitCount, formatSpanInWords, formatTimeAgo, splitValueUnit,
 // localDateStr, formatSpeed,
-// formatRatioDisplay, formatCount, formatPercent, formatSignedChange,
-// formatDateTime
+// formatRatioDisplay, formatCount, formatPercent, formatSignedChange, formatClockTime,
+// formatDateTime, formatSeedSize, formatSeedTime, formatUnitCount, formatSpanInWords
 
 import type { TrendDirection } from "@/components/ui/StatCard"
 import type { TrackerLatestStats } from "@/types/api"
@@ -90,24 +90,35 @@ export function formatRatio(ratio: number | null | undefined, suffix = ""): stri
  * Returns "2 years, 3 months", "5 months", "12 days", etc.
  * Returns null if joinedAt is null.
  */
-export function formatAccountAge(joinedAt: string | null): string | null {
+export function formatAccountAge(joinedAt: string | null, now: Date = new Date()): string | null {
   if (!joinedAt) return null
+  const bare = joinedAt.match(DATE_ONLY)
+  const joined = bare ? new Date(`${joinedAt}T00:00:00`) : new Date(joinedAt)
+  if (Number.isNaN(joined.getTime())) return null
   // Whole calendar days between local midnights, read the way formatJoinedDate
   // reads the date. A bare date parsed as UTC midnight is still in the future
   // east of UTC, which made the join day read as -1 days.
-  const joined = new Date(`${joinedAt}T00:00:00`)
-  const today = new Date()
+  const today = new Date(now)
   today.setHours(0, 0, 0, 0)
-  const days = Math.max(0, Math.round((today.getTime() - joined.getTime()) / 86_400_000))
+  const joinedDay = new Date(joined)
+  joinedDay.setHours(0, 0, 0, 0)
+  const days = Math.max(0, Math.round((today.getTime() - joinedDay.getTime()) / 86_400_000))
   if (days < 30) return `${days} day${days !== 1 ? "s" : ""}`
-  const months = Math.floor(days / 30)
-  if (months < 12) {
-    return `${months} month${months !== 1 ? "s" : ""}`
+
+  let years = now.getFullYear() - joined.getFullYear()
+  let months = now.getMonth() - joined.getMonth()
+  if (now.getDate() < joined.getDate()) months -= 1
+  if (months < 0) {
+    years -= 1
+    months += 12
   }
-  const years = Math.floor(months / 12)
-  const remainingMonths = months % 12
-  if (remainingMonths > 0) {
-    return `${years} year${years !== 1 ? "s" : ""}, ${remainingMonths} month${remainingMonths !== 1 ? "s" : ""}`
+
+  if (years < 1) {
+    const totalMonths = Math.max(1, months)
+    return `${totalMonths} month${totalMonths !== 1 ? "s" : ""}`
+  }
+  if (months > 0) {
+    return `${years} year${years !== 1 ? "s" : ""}, ${months} month${months !== 1 ? "s" : ""}`
   }
   return `${years} year${years !== 1 ? "s" : ""}`
 }
@@ -120,6 +131,20 @@ export function formatJoinedDate(joinedAt: string | null): string | null {
   if (!joinedAt) return null
   const date = new Date(`${joinedAt}T00:00:00`)
   return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+}
+
+/**
+ * Formats a joinedAt date as a short member-since date, i.e. "4 Oct 2026".
+ * A bare YYYY-MM-DD is read as local midnight so it cannot shift a day.
+ */
+export function formatMemberSinceDate(joinedAt: string | null): string | null {
+  if (!joinedAt) return null
+  const bare = joinedAt.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const date = bare
+    ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]))
+    : new Date(joinedAt)
+  if (Number.isNaN(date.getTime())) return null
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
 }
 
 export type StatMode = "ratio" | "seeding" | "uploaded" | "downloaded" | "buffer"
@@ -186,6 +211,48 @@ export function formatSpanInWords(ms: number): string {
   if (days === 0) return formatUnitCount(hours, "hour")
   const dayPart = formatUnitCount(days, "day")
   return hours === 0 ? dayPart : `${dayPart}, ${formatUnitCount(hours, "hour")}`
+}
+
+function compactDecimal(value: number): string {
+  if (Number.isInteger(value)) return String(value)
+  return value.toFixed(1).replace(/\.0$/, "")
+}
+
+/**
+ * Seed size is always read in binary GiB or TiB. Smaller units are noise for a
+ * rank requirement and raw bytes are never shown.
+ */
+export function formatSeedSize(bytes: number): string {
+  if (!Number.isFinite(bytes)) return "—"
+  if (bytes === 0) return "0 GiB"
+  const sign = bytes < 0 ? "-" : ""
+  const abs = Math.abs(bytes)
+  const tib = abs / 1024 ** 4
+  if (tib >= 1) {
+    return `${sign}${tib.toFixed(tib >= 100 ? 0 : tib >= 10 ? 1 : 2)} TiB`
+  }
+  const gib = abs / 1024 ** 3
+  return `${sign}${gib.toFixed(gib >= 100 ? 0 : gib >= 10 ? 1 : 2)} GiB`
+}
+
+/**
+ * Average seed time is read in days, weeks or months. Raw seconds are never
+ * shown in a rank requirement.
+ */
+export function formatSeedTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—"
+  if (seconds === 0) return "0 days"
+  const days = seconds / 86_400
+  if (days < 14) {
+    const rounded = compactDecimal(days)
+    return `${rounded} day${rounded === "1" ? "" : "s"}`
+  }
+  if (days < 30) {
+    const weeks = compactDecimal(days / 7)
+    return `${weeks} week${weeks === "1" ? "" : "s"}`
+  }
+  const months = compactDecimal(days / 30)
+  return `${months} month${months === "1" ? "" : "s"}`
 }
 
 /**
@@ -310,6 +377,33 @@ export function formatSignedChange(
   const magnitude = Number(Math.abs(value).toFixed(decimals))
   const direction = magnitude === 0 ? "flat" : value > 0 ? "up" : "down"
   return { text: CHANGE_SIGN[direction] + format(magnitude), direction }
+}
+
+/** Formats a Date, ISO date string, or timestamp as the app date format. */
+export function formatDate(dateOrIso: Date | string | number): string {
+  if (typeof dateOrIso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateOrIso)) {
+    const [year, month, day] = dateOrIso.split("-").map(Number)
+    const date = new Date(year, month - 1, day)
+    return Number.isNaN(date.getTime())
+      ? "\u2014"
+      : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+  }
+  const date =
+    typeof dateOrIso === "string" || typeof dateOrIso === "number" ? new Date(dateOrIso) : dateOrIso
+  if (Number.isNaN(date.getTime())) return "\u2014"
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+}
+
+/** Formats a Date, ISO string, or timestamp as HH:MM in 24-hour time. */
+export function formatClockTime(dateOrIso: Date | string | number): string {
+  const d =
+    typeof dateOrIso === "string" || typeof dateOrIso === "number" ? new Date(dateOrIso) : dateOrIso
+  if (Number.isNaN(d.getTime())) return "\u2014"
+  return d.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
 }
 
 /** Formats a Date, ISO string, or timestamp as a locale-pinned datetime string. */

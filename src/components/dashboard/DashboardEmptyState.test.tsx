@@ -68,18 +68,20 @@ describe("DashboardEmptyState", () => {
   it("explains the empty dashboard with a real heading", () => {
     renderEmptyState([])
 
-    expect(screen.getByRole("heading", { name: "No trackers added yet" })).toBeInTheDocument()
-    expect(screen.getByText(/start recording ratio, buffer, and rank/i)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Add First Tracker" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Account register" })).toBeInTheDocument()
+    expect(
+      screen.getByText(/Add a private tracker account to record ratio, buffer, seeding, and rank/i)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Add first tracker" })).toBeInTheDocument()
   })
 
-  it("opens its own add-tracker dialog from the Add First Tracker button", async () => {
+  it("opens its own add-tracker dialog from the Add first tracker button", async () => {
     const user = userEvent.setup()
     renderEmptyState([])
 
     expect(screen.queryByTestId("add-tracker-dialog")).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Add First Tracker" }))
+    await user.click(screen.getByRole("button", { name: /Add first tracker/i }))
 
     expect(screen.getByTestId("add-tracker-dialog")).toBeInTheDocument()
   })
@@ -89,7 +91,7 @@ describe("DashboardEmptyState", () => {
     const onAdded = vi.fn()
     renderEmptyState([], onAdded)
 
-    await user.click(screen.getByRole("button", { name: "Add First Tracker" }))
+    await user.click(screen.getByRole("button", { name: /Add first tracker/i }))
     await user.click(screen.getByRole("button", { name: "simulate tracker created" }))
 
     expect(screen.queryByTestId("add-tracker-dialog")).not.toBeInTheDocument()
@@ -104,19 +106,17 @@ describe("DashboardEmptyState", () => {
   ])("says every tracker is archived when its one archived row is on %s", (_on, archived) => {
     renderEmptyState([archived])
 
-    expect(
-      screen.getByRole("heading", { name: "All your trackers are archived" })
-    ).toBeInTheDocument()
+    expect(screen.getByText("All your trackers are archived.")).toBeInTheDocument()
     expect(screen.getByText(/Find them under Show Archived in the sidebar/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Add Tracker" })).toBeInTheDocument()
-    expect(screen.queryByText("No trackers added yet")).toBeNull()
+    expect(screen.getByRole("button", { name: "Add tracker" })).toBeInTheDocument()
+    expect(screen.queryByText(/the register begins with one account/)).toBeNull()
   })
 
   it("hands the dialog the slugs its archived trackers hold", async () => {
     const user = userEvent.setup()
     renderEmptyState([row(1, "aither"), row(2, null)])
 
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     expect(dialog.heldSlugs).toEqual(new Map([["aither", false]]))
   })

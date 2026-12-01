@@ -215,12 +215,12 @@ function AddTrackerDialog({ open, onClose, onAdded, heldSlugs }: AddTrackerDialo
       formProps={
         { autoComplete: "off", "data-1p-ignore": true } as React.HTMLAttributes<HTMLFormElement>
       }
-      title="Add Tracker"
+      title="Add tracker"
       maxWidth="max-w-lg"
       busy={loading}
       footer={
         <div className="flex gap-3">
-          <Button type="submit" disabled={loading} text={loading ? "Connecting…" : "Add Tracker"} />
+          <Button type="submit" disabled={loading} text={loading ? "Connecting…" : "Add tracker"} />
           <Button variant="ghost" onClick={handleDialogClose} text="Cancel" />
         </div>
       }

@@ -1,6 +1,6 @@
 // src/lib/tracker-status.ts
 //
-// Functions: getPauseState, isRetryablePollError, isRetryingPause, pauseRetryDueAt, pauseRetryPickupAt, pauseRetryRunsAt, resolveRequiredRatio, getTrackerHealth, getHealthBadgeVariant, getHealthLabel, getHealthDescription, getHealthDot
+// Functions: getPauseState, isRetryablePollError, isRetryingPause, isRestorePaused, pauseRetryDueAt, pauseRetryPickupAt, pauseRetryRunsAt, resolveRequiredRatio, formatRequirement, getTrackerHealth, getHealthBadgeVariant, getHealthLabel, getHealthDescription, getHealthDot
 //
 // Single source of truth for tracker health status. Includes type, derivation
 // logic, and all visual mappings (StatusDot tone and glow, Badge variant,
@@ -18,6 +18,7 @@ import {
   POLL_FAILURE_THRESHOLD,
   POLL_TICK_MINUTES,
 } from "@/lib/limits"
+import { resolveAccountRatio } from "@/lib/tracker-rules"
 import type { TrackerSummary } from "@/types/api"
 
 // Ordered loosely by severity, ascending. "warning" and "no-seeds" are
@@ -52,7 +53,7 @@ const HEALTH_META: Record<TrackerHealth, HealthMeta> = {
     // Named for what the model actually measures, which is ratio against the
     // tracker's requirement. It never sees the buffer, so neither label nor
     // description may claim one. The amber badge already signals watch.
-    label: "Above Min",
+    label: "Above minimum",
     description: "Ratio above the required ratio, below double it",
     dot: { tone: "warn", glow: true },
     badge: "warn",
@@ -63,7 +64,7 @@ const HEALTH_META: Record<TrackerHealth, HealthMeta> = {
   "no-seeds": {
     // Dot-only surfaces announce this label to screen readers, so it must not
     // read "Critical", which would describe the wrong problem.
-    label: "No Seeds",
+    label: "No seeds",
     description: "Zero active seeds, nothing is uploading",
     dot: { tone: "danger", glow: true },
     badge: "danger",
@@ -226,6 +227,21 @@ function canLink(tracker: Pick<TrackerSummary, "registrySlug" | "duplicateOf">):
   return tracker.registrySlug === null && !tracker.duplicateOf
 }
 
+// A restore pause on a row the registry could not place. Until Resume clears it,
+// not even a manual poll or a debug fetch runs, because either would send the
+// token to that address.
+function isRestorePaused(tracker: {
+  pausedAt: Date | string | null
+  registrySlug: string | null
+  lastError: string | null
+}): boolean {
+  return (
+    !!tracker.pausedAt &&
+    tracker.registrySlug === null &&
+    tracker.lastError === UNLINKED_RESTORE_ERROR
+  )
+}
+
 // The ratio a tracker actually holds this account to. Live requiredRatio wins
 // over the registry's minimumRatio because sliding-ratio sites (Gazelle) report
 // the current figure per account, and 0 is a real value there, hence the
@@ -238,22 +254,9 @@ function resolveRequiredRatio(
   liveRequiredRatio: number | null | undefined,
   tracker: { registrySlug: string | null }
 ): number | null {
-  if (
-    typeof liveRequiredRatio === "number" &&
-    Number.isFinite(liveRequiredRatio) &&
-    liveRequiredRatio >= 0
-  ) {
-    return liveRequiredRatio
-  }
-  const registryMinimum = registryEntryFor(tracker)?.rules?.minimumRatio
-  if (
-    typeof registryMinimum === "number" &&
-    Number.isFinite(registryMinimum) &&
-    registryMinimum >= 0
-  ) {
-    return registryMinimum
-  }
-  return null
+  // Live wins, including a real zero. The shared resolver keeps the legacy
+  // registry fallback account-level and never treats a missing value as zero.
+  return resolveAccountRatio(liveRequiredRatio, registryEntryFor(tracker)?.rules)
 }
 
 function getTrackerHealth(tracker: TrackerSummary): TrackerHealth {
@@ -315,6 +318,13 @@ function getHealthLabel(status: TrackerHealth): string {
 // numbers and say when the bands are assumed. Without one, the static wording
 // applies. The warned check comes first: a warned account is "critical"
 // whatever its ratio, and a band description would explain the wrong thing.
+// Requirement values come from registry literals and adapter figures, so plain
+// interpolation is enough; the trailing-zero pad only keeps whole numbers
+// reading as ratios ("1.0", not "1").
+function formatRequirement(value: number): string {
+  return Number.isInteger(value) ? value.toFixed(1) : String(value)
+}
+
 function getHealthDescription(status: TrackerHealth, tracker?: TrackerSummary): string {
   if (status === "unlinked" && tracker?.duplicateOf) {
     return `Another of your trackers already uses ${tracker.duplicateOf}`
@@ -347,12 +357,14 @@ function getHealthDot(status: TrackerHealth): Pick<StatusDotProps, "tone" | "glo
 export type { PauseState, TrackerHealth }
 export {
   canLink,
+  formatRequirement,
   getHealthBadgeVariant,
   getHealthDescription,
   getHealthDot,
   getHealthLabel,
   getPauseState,
   getTrackerHealth,
+  isRestorePaused,
   isRetryablePollError,
   isRetryingPause,
   NEW_KEY_RESET,

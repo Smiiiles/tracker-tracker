@@ -24,6 +24,7 @@ import {
   Toggle,
   UptimeBar,
 } from "@/components/ui"
+import { XIcon } from "@/components/ui/Icons"
 
 import { useActionStatus } from "@/hooks/useActionStatus"
 import { useCrudCard } from "@/hooks/useCrudCard"
@@ -547,7 +548,7 @@ function ClientCard({ client, onSaved, onRemove, onSetDefault }: ClientCardProps
                 variant="primary"
                 onClick={() => saveUrlPath(newUrlPath.trim())}
                 disabled={!newUrlPath.trim() || savingUrlPath}
-                text={savingUrlPath ? "Saving…" : "Save Path"}
+                text={savingUrlPath ? "Saving…" : "Save path"}
               />
               <button
                 type="button"
@@ -668,7 +669,7 @@ function ClientCard({ client, onSaved, onRemove, onSetDefault }: ClientCardProps
                     className="text-tertiary hover:text-danger transition-colors cursor-pointer text-xs leading-none"
                     aria-label={`Remove tag ${tag}`}
                   >
-                    ✕
+                    <XIcon width="11" height="11" />
                   </button>
                 </span>
               ))}
@@ -855,7 +856,7 @@ function AddClientForm({
           size="sm"
           onClick={handleSubmit}
           disabled={!canSubmit || saving}
-          text={saving ? "Creating…" : "Create Client"}
+          text={saving ? "Creating…" : "Create client"}
         />
         <Button size="sm" variant="ghost" onClick={onCancel} text="Cancel" />
       </div>

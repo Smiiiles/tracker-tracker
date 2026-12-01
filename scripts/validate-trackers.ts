@@ -23,6 +23,7 @@ import {
   validateAnnounceHosts,
   validateDefunct,
   validatePreviousHosts,
+  validateRankPaths,
   validateTrackerUrl,
 } from "@/data/tracker-validation-rules"
 import { ALL_TRACKERS } from "@/data/trackers"
@@ -248,6 +249,11 @@ function validate(slugFilter?: string[]): TrackerResult[] {
     // ── Announce and previous hosts ───────────────────────────────────
     errors.push(...validateAnnounceHosts(tracker))
     errors.push(...validatePreviousHosts(tracker))
+
+    // ── Rank path validation ──────────────────────────────────────────
+    const rankPaths = validateRankPaths(tracker)
+    errors.push(...rankPaths.errors)
+    warnings.push(...rankPaths.warnings)
 
     // ── Warn-level fields ─────────────────────────────────────────────
     if (isEmpty(tracker.abbreviation)) warnings.push("Missing abbreviation")

@@ -62,16 +62,24 @@ describe("PUT /api/settings/dashboard", () => {
   // The regression guard. A key-by-key allowlist passes for the keys someone remembered and
   // fails here for the one they forgot, which is the whole failure mode.
   it.each(KEYS)("persists %s instead of silently dropping it", async (key) => {
-    const flipped = !DASHBOARD_SETTINGS_DEFAULTS[key]
+    const fallback = DASHBOARD_SETTINGS_DEFAULTS[key]
+    const flipped =
+      typeof fallback === "object"
+        ? {
+            "1": {
+              uploadedBytes: { value: 2 * 1024 ** 3, unit: "GiB", enteredAt: "2026-10-30" },
+            },
+          }
+        : !fallback
 
     const body = await put({ [key]: flipped })
 
-    expect(body[key], `${key} missing from the PUT response`).toBe(flipped)
+    expect(body[key], `${key} missing from the PUT response`).toEqual(flipped)
     expect(written, "handler wrote nothing to the database").not.toBeNull()
     expect(
       (JSON.parse(written as string) as DashboardSettings)[key],
       `${key} was not written to the database`
-    ).toBe(flipped)
+    ).toEqual(flipped)
   })
 
   it("leaves keys the caller did not send untouched", async () => {
@@ -84,9 +92,9 @@ describe("PUT /api/settings/dashboard", () => {
   })
 
   it("ignores values whose type does not match the setting", async () => {
-    const body = await put({ enable3DCharts: "yes-please" })
+    const body = await put({ showOutageBands: "yes-please" })
 
-    expect(body.enable3DCharts).toBe(DASHBOARD_SETTINGS_DEFAULTS.enable3DCharts)
+    expect(body.showOutageBands).toBe(DASHBOARD_SETTINGS_DEFAULTS.showOutageBands)
   })
 
   it("ignores unknown keys rather than storing them", async () => {
@@ -98,17 +106,17 @@ describe("PUT /api/settings/dashboard", () => {
   it("falls back to defaults when the stored JSON is corrupt", async () => {
     mockStoredRow("{not json")
 
-    const body = await put({ enable3DCharts: false })
+    const body = await put({ showOutageBands: false })
 
     expect(body.showLoginTimers).toBe(DASHBOARD_SETTINGS_DEFAULTS.showLoginTimers)
-    expect(body.enable3DCharts).toBe(false)
+    expect(body.showOutageBands).toBe(false)
   })
 
   it("returns 400 when the app has no settings row yet", async () => {
     vi.mocked(db.select).mockReturnValue({
       from: () => ({ limit: () => Promise.resolve([]) }),
     } as never)
-    vi.mocked(parseJsonBody).mockResolvedValue({ enable3DCharts: false } as never)
+    vi.mocked(parseJsonBody).mockResolvedValue({ showOutageBands: false } as never)
 
     const res = await PUT(new Request("http://localhost/api/settings/dashboard", { method: "PUT" }))
 

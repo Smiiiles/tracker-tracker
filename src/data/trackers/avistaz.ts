@@ -2,6 +2,8 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const GiB = 1024 ** 3
+
 export const avistaz: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "avistaz",
@@ -29,24 +31,79 @@ export const avistaz: TrackerRegistryEntry = {
   statusPageUrl: "",
 
   // ── Community ───────────────────────────────────────────────────────
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: "https://avistaz.to/",
+    title: "AvistaZ user-class list",
+    accessedAt: "2026-10-31",
+    sourceLastModified: null,
+    verification: "published",
+    note: "Confirmed by the owner on 2026-10-31 from the site's user-class list. All comparisons are at least. GB text without a stated basis is read as the larger binary GiB value. Member is the highest automatic class.",
+  },
+  rankUnresolved: [
+    "Newbie's torrent-age restriction and per-class download limits are perks, not promotion thresholds.",
+    "GB text without a stated basis is read as the larger binary unit.",
+  ],
   userClasses: [
     { name: "Banned", requirements: "Violated site rules", outsideLadder: "below" },
     {
       name: "Leech",
-      requirements: "Ratio below 1.0. 1 download per 7 days, 1 week old+ only",
+      requirements:
+        "Demoted for not seeding back; returns to Member at ratio at least 1.0. 1 download per 7 days, 1 week old+ only",
       outsideLadder: "below",
     },
     {
       name: "Newbie",
       requirements: "New user. 5 downloads/day, 1 week old+ only. No uploads or RSS",
     },
-    { name: "Member", requirements: "5 GB upload, ratio >= 1.0, 7+ days. 50 downloads/day" },
+    {
+      name: "Member",
+      requirements: "5 GB upload, ratio >= 1.0, at least 7 days as Newbie. 50 downloads/day",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "avz-member-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 7,
+            scope: "account",
+            label: "At least 7 days registered",
+          },
+          {
+            kind: "numeric",
+            id: "avz-member-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 5 * GiB,
+            scope: "account",
+            unitReading: "conservative",
+            label: "At least 5 GiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "avz-member-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.0,
+            scope: "account",
+            label: "Ratio at least 1.0",
+          },
+        ],
+      },
+    },
     {
       name: "V.I.P.",
       requirements: "Donor/distinguished. 100 downloads/day",
       outsideLadder: "above",
     },
     { name: "Uploader", requirements: "Staff promoted. 200 downloads/day", outsideLadder: "above" },
+    { name: "Forum Moderator", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Staff", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Moderator", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Admin", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Super Admin", requirements: "Granted or staff class", outsideLadder: "above" },
   ],
   releaseGroups: [],
   bannedGroups: [],
@@ -83,10 +140,10 @@ export const avistaz: TrackerRegistryEntry = {
       "",
       "## User Ranks",
       "- **Newbie:** New user. 5 downloads/day, 1 week old+ only. No uploads, no RSS.",
-      "- **Member:** 5 GB upload + ratio >= 1.0 + 7 days. 50 downloads/day. Can upload and use RSS.",
+      "- **Member:** 5 GB upload + ratio >= 1.0 + at least 7 days as Newbie. 50 downloads/day. Can upload and use RSS.",
       "- **V.I.P.:** Donor/distinguished. 100 downloads/day.",
       "- **Uploader:** Staff promoted. 200 downloads/day.",
-      "- **Leech:** Ratio below 1.0. 1 download per 7 days, 1 week old+ only.",
+      "- **Leech:** Demoted for not seeding back; returns to Member at ratio at least 1.0. 1 download per 7 days, 1 week old+ only.",
       "",
       "## Allowed Clients",
       "- qBittorrent (preferred), Deluge, Transmission, rTorrent, uTorrent (2.2.1 or latest only).",

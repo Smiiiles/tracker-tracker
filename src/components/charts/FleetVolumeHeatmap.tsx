@@ -129,10 +129,7 @@ function buildFleetVolumeHeatmapOption(
           borderColor: CHART_THEME.surface,
         },
         emphasis: {
-          itemStyle: {
-            shadowBlur: 10,
-            shadowColor: hexToRgba(color, 0.4),
-          },
+          itemStyle: {},
         },
       },
     ],

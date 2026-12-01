@@ -2,9 +2,11 @@
 
 import { eq } from "drizzle-orm"
 import { MAM_BONUS_CAP } from "@/data/platform-types"
+import { registryEntryFor } from "@/data/tracker-registry"
 import { db } from "@/lib/db"
 import type { NotificationTargetRow } from "@/lib/db/schema"
-import { notificationDeliveryState, notificationTargets } from "@/lib/db/schema"
+import { appSettings, notificationDeliveryState, notificationTargets } from "@/lib/db/schema"
+import { markQuietPending } from "@/lib/digest"
 import {
   BUFFER_MILESTONE_DEFAULT_BYTES,
   RATIO_DROP_DELTA_DEFAULT,
@@ -14,16 +16,32 @@ import {
 import { log } from "@/lib/logger"
 import { isOutboundDisabled } from "@/lib/network"
 import { decryptNotificationConfig } from "@/lib/notifications/decrypt"
-import { deliverDiscordWebhook } from "@/lib/notifications/deliver"
-import { buildDiscordEmbed } from "@/lib/notifications/payload"
+import {
+  type DeliveryResult,
+  deliverDiscordWebhook,
+  deliverNtfyMessage,
+  deliverTelegramMessage,
+} from "@/lib/notifications/deliver"
+import {
+  buildDiscordEmbed,
+  buildNtfyMessage,
+  buildTelegramMessage,
+} from "@/lib/notifications/payload"
 import {
   type DiscordConfig,
   isDiscordConfig,
+  isNtfyConfig,
+  isTelegramConfig,
   type NotificationEventType,
   type NotificationThresholds,
+  type NtfyConfig,
   parseThresholds,
   type SnapshotContext,
+  type TelegramConfig,
 } from "@/lib/notifications/types"
+import { isCriticalQuietEvent, isQuietHours, quietHoursConfigFromSettings } from "@/lib/quiet-hours"
+import { ladderPosition } from "@/lib/rank-ladder"
+import { parseSavedRankGoals } from "@/lib/rank-summary"
 import {
   checkActiveHnrs,
   checkAnniversaryMilestone,
@@ -34,6 +52,7 @@ import {
   checkRankChange,
   checkRatioBelowMinimumTransition,
   checkRatioDelta,
+  checkRatioNearMinimum,
   checkUnsatisfiedLimitApproaching,
   checkVipExpiringSoon,
   checkWarnedTransition,
@@ -93,14 +112,66 @@ export async function dispatchNotifications(
   }
 
   const now = new Date()
+  const [quietSettings] = await db
+    .select({
+      quietHoursEnabled: appSettings.quietHoursEnabled,
+      quietHoursStart: appSettings.quietHoursStart,
+      quietHoursEnd: appSettings.quietHoursEnd,
+      quietHoursTimezone: appSettings.quietHoursTimezone,
+      quietHoursCriticalBypass: appSettings.quietHoursCriticalBypass,
+      rankGoals: appSettings.rankGoals,
+    })
+    .from(appSettings)
+    .limit(1)
+  const quietConfig = quietSettings ? quietHoursConfigFromSettings(quietSettings) : null
+  const quiet = quietConfig ? isQuietHours(quietConfig, now) : false
+
+  // P52: target reached is a transition, not "currently at the target". The
+  // ladder comparison uses the same registry order as the tracker page.
+  const targetRank =
+    parseSavedRankGoals(quietSettings?.rankGoals ?? null)[String(ctx.trackerId)]?.targetRank ?? null
+  const entry = registryEntryFor({ registrySlug: ctx.trackerRegistrySlug ?? null })
+  const requiredPosition =
+    targetRank && entry ? ladderPosition(entry.userClasses, targetRank) : null
+  const currentPosition = entry ? ladderPosition(entry.userClasses, ctx.currentGroup) : null
+  const previousPosition = entry ? ladderPosition(entry.userClasses, ctx.previousGroup) : null
+  const eventCtx: SnapshotContext = {
+    ...ctx,
+    targetRank,
+    targetReached:
+      requiredPosition !== null && currentPosition !== null
+        ? currentPosition >= requiredPosition
+        : null,
+    previousTargetReached:
+      requiredPosition !== null && previousPosition !== null
+        ? previousPosition >= requiredPosition
+        : null,
+  }
 
   for (const target of targets) {
     try {
       // Scope filter. null means all trackers, array means specific tracker IDs
       if (target.scope !== null && !target.scope.includes(ctx.trackerId)) continue
 
-      const events = detectEvents(ctx, target)
+      const events = detectEvents(eventCtx, target)
       if (events.length === 0) continue
+
+      let activeEvents = events
+      if (quiet && quietConfig) {
+        if (!quietConfig.criticalBypass) {
+          await markQuietPending([target.id], now).catch((err) => {
+            log.error(err, "Failed to persist quiet-hours pending state")
+          })
+          continue
+        }
+        activeEvents = events.filter(isCriticalQuietEvent)
+        if (activeEvents.length < events.length) {
+          await markQuietPending([target.id], now).catch((err) => {
+            log.error(err, "Failed to persist quiet-hours pending state")
+          })
+        }
+        if (activeEvents.length === 0) continue
+      }
 
       // Pre-compute anniversary label once per target (avoid double-calling checkAnniversaryMilestone)
       const anniversaryLabel = events.includes("anniversary")
@@ -108,24 +179,23 @@ export async function dispatchNotifications(
         : undefined
       const targetThresholds = parseThresholds(target.thresholds)
 
-      // Only Discord is currently supported. Skip unknown types
-      if (target.type !== "discord") {
-        log.warn(
-          `dispatchNotifications: skipping unsupported target type "${target.type}" for "${target.name}" (id=${target.id})`
-        )
-        continue
-      }
-
-      let config: DiscordConfig
+      let discordConfig: DiscordConfig | null = null
+      let telegramConfig: TelegramConfig | null = null
+      let ntfyConfig: NtfyConfig | null = null
       try {
         const raw = decryptNotificationConfig(target, encryptionKey)
-        if (!isDiscordConfig(raw)) {
+        if (target.type === "discord" && isDiscordConfig(raw)) {
+          discordConfig = raw
+        } else if (target.type === "telegram" && isTelegramConfig(raw)) {
+          telegramConfig = raw
+        } else if (target.type === "ntfy" && isNtfyConfig(raw)) {
+          ntfyConfig = raw
+        } else {
           log.error(
-            `dispatchNotifications: decrypted config is not a valid DiscordConfig for "${target.name}" (id=${target.id})`
+            `dispatchNotifications: decrypted config does not match target type "${target.type}" for "${target.name}" (id=${target.id})`
           )
           continue
         }
-        config = raw
       } catch {
         log.error(
           `dispatchNotifications: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
@@ -137,7 +207,7 @@ export async function dispatchNotifications(
       let finalStatus: "delivered" | "failed" | "rate_limited" | null = null
       let finalError: string | null = null
 
-      for (const event of events) {
+      for (const event of activeEvents) {
         try {
           // Cooldown check. In-memory lookup from batched query
           const snoozedUntil = cooldownMap.get(`${target.id}:${event}`)
@@ -145,15 +215,37 @@ export async function dispatchNotifications(
           const hardened = event === "tracker_down" && ctx.trackerPausedAt !== null
           if (snoozedUntil && now < snoozedUntil && !hardened) continue
 
-          const embed = buildDiscordEmbed({
+          const messageInput = {
             eventType: event,
             trackerName: ctx.trackerName,
             includeTrackerName: target.includeTrackerName,
             storeUsernames: ctx.storeUsernames,
-            data: buildEventData(event, ctx, targetThresholds, anniversaryLabel),
-          })
+            data: buildEventData(event, eventCtx, targetThresholds, anniversaryLabel),
+          }
 
-          const result = await deliverDiscordWebhook(target.id, config.webhookUrl, [embed])
+          let result: DeliveryResult
+          if (discordConfig) {
+            const embed = buildDiscordEmbed(messageInput)
+            result = await deliverDiscordWebhook(target.id, discordConfig.webhookUrl, [embed])
+          } else if (telegramConfig) {
+            const text = buildTelegramMessage(messageInput)
+            result = await deliverTelegramMessage(
+              target.id,
+              telegramConfig.botToken,
+              telegramConfig.chatId,
+              text
+            )
+          } else if (ntfyConfig) {
+            const ntfyMessage = buildNtfyMessage(messageInput)
+            result = await deliverNtfyMessage(
+              target.id,
+              ntfyConfig,
+              ntfyMessage.title,
+              ntfyMessage.message
+            )
+          } else {
+            continue
+          }
 
           // Track worst-case status for this target: failed > rate_limited > delivered
           if (
@@ -272,13 +364,30 @@ export function detectEvents(
     events.push("ratio_danger")
   }
 
+  if (target.notifyRatioDanger && checkRatioNearMinimum(ctx.currentRatio, ctx.minimumRatio)) {
+    events.push("ratio_near_danger")
+  }
+
   if (target.notifyZeroSeeding && checkZeroSeeding(ctx.currentSeedingCount, ctx.trackerIsActive)) {
     events.push("zero_seeding")
   }
 
-  if (target.notifyRankChange) {
+  const targetReachedNow =
+    target.notifyRankChange && ctx.targetReached === true && ctx.previousTargetReached === false
+  if (targetReachedNow) {
+    events.push("target_reached")
+  } else if (target.notifyRankChange) {
     const newGroup = checkRankChange(ctx.currentGroup, ctx.previousGroup)
     if (newGroup) events.push("rank_change")
+  }
+
+  if (
+    target.notifyLoginDue &&
+    ctx.loginDueInDays !== null &&
+    ctx.loginDueInDays !== undefined &&
+    ctx.loginDueInDays <= 7
+  ) {
+    events.push("login_due")
   }
 
   if (target.notifyAnniversary && checkAnniversaryMilestone(ctx.trackerJoinedAt)) {
@@ -364,10 +473,16 @@ export function buildEventData(
       return {}
     case "ratio_danger":
       return { currentRatio: ctx.currentRatio, minimumRatio: ctx.minimumRatio }
+    case "ratio_near_danger":
+      return { currentRatio: ctx.currentRatio, minimumRatio: ctx.minimumRatio }
     case "zero_seeding":
       return {}
     case "rank_change":
       return { newGroup: ctx.currentGroup, previousGroup: ctx.previousGroup }
+    case "target_reached":
+      return { newGroup: ctx.currentGroup, targetRank: ctx.targetRank ?? null }
+    case "login_due":
+      return { daysUntilLogin: ctx.loginDueInDays ?? null }
     case "anniversary":
       return { label: anniversaryLabel ?? "Anniversary" }
     case "bonus_cap": {

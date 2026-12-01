@@ -10,6 +10,7 @@ import Image from "next/image"
 import { useEffect, useState } from "react"
 import { useOutboundDisabled } from "@/components/layout/OutboundProvider"
 import { ChevronToggle } from "@/components/ui/ChevronToggle"
+import { TriangleWarningIcon } from "@/components/ui/Icons"
 import { StatusDot } from "@/components/ui/StatusDot"
 import { useLocalStorage } from "@/hooks/useLocalStorage"
 import { formatTimeAgo } from "@/lib/formatters"
@@ -133,10 +134,9 @@ function TrackerHubStatus({
   ]
 
   return (
-    <div className="nm-inset-sm bg-control-bg flex flex-col px-4 pt-3 pb-3.25 min-w-80 max-w-xl rounded-nm-md">
-      {/* Header row. Always visible. Space Mono sits about a pixel low in its line
-          box, so the row is raised to look centred in a collapsed card. */}
-      <div className="flex items-center justify-between gap-6 w-full -translate-y-px">
+    <div className="flex w-full max-w-xl flex-col border border-border bg-elevated px-4 py-3.5">
+      {/* Header row. Always visible */}
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
@@ -153,8 +153,8 @@ function TrackerHubStatus({
             {isUp ? "Up" : "Down"}
           </span>
           {fetchedAt && (
-            <span className="text-xs font-mono text-muted">
-              · Checked {formatTimeAgo(fetchedAt)}
+            <span className="ml-1 font-mono text-3xs text-secondary">
+              checked {formatTimeAgo(fetchedAt)}
             </span>
           )}
         </button>
@@ -166,7 +166,7 @@ function TrackerHubStatus({
             rel="noopener noreferrer"
             className="text-xs font-mono text-accent hover:text-primary transition-colors duration-150"
           >
-            TrackerHub →
+            TrackerHub
           </a>
           {statusPageUrl && (
             <a
@@ -175,7 +175,7 @@ function TrackerHubStatus({
               rel="noopener noreferrer"
               className="text-xs font-mono text-accent hover:text-primary transition-colors duration-150"
             >
-              Status Page →
+              Status page
             </a>
           )}
         </div>
@@ -197,7 +197,9 @@ function TrackerHubStatus({
                 isUp ? "bg-warn-dim text-warn" : "bg-danger-dim text-danger"
               )}
             >
-              <span className="shrink-0">⚠</span>
+              <span className="shrink-0">
+                <TriangleWarningIcon width="12" height="12" />
+              </span>
               <span>
                 {formatIncidentDate(incident.date)}: {formatDowntime(incident.minutes)} downtime
               </span>

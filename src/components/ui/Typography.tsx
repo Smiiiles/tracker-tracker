@@ -11,7 +11,13 @@ interface TypographyProps extends HTMLAttributes<HTMLElement> {
 
 function H1({ className, children, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h1 className={clsx("text-lg font-sans font-bold text-primary", className)} {...props}>
+    <h1
+      className={clsx(
+        "font-cond text-[28px] font-semibold leading-8 tracking-[-0.02em] text-primary",
+        className
+      )}
+      {...props}
+    >
       {children}
     </h1>
   )
@@ -22,7 +28,7 @@ function H2({ className, children, id, ...props }: HTMLAttributes<HTMLHeadingEle
     <h2
       id={id}
       className={clsx(
-        "text-xs font-sans font-medium text-secondary uppercase tracking-wider",
+        "font-cond text-xs font-semibold text-secondary uppercase tracking-[0.08em]",
         className
       )}
       {...props}
@@ -50,7 +56,10 @@ function Subheader({ as: Tag = "span", className, children, ...props }: Typograp
 
 function Paragraph({ className, children, ...props }: HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={clsx("text-xs font-sans text-tertiary leading-relaxed", className)} {...props}>
+    <p
+      className={clsx("text-[13px] font-sans text-tertiary leading-relaxed", className)}
+      {...props}
+    >
       {children}
     </p>
   )

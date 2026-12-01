@@ -107,6 +107,7 @@ vi.mock("@/lib/db/schema", () => ({
   trackerSnapshots: {},
   trackerRoles: {},
   downloadClients: {},
+  integrationTokens: {},
   prowlarrIndexers: {},
   prowlarrInstances: {},
   tagGroups: {},
@@ -116,8 +117,11 @@ vi.mock("@/lib/db/schema", () => ({
   dismissedAlerts: {},
   notificationTargets: {},
   notificationDeliveryState: {},
+  trackerDailyCheckpoints: {},
+  torrentDailyCheckpoints: {},
   clientUptimeBuckets: {},
   appCoverageGaps: {},
+  trackerOutages: {},
   // appLiveness is absent on purpose, restore must never touch it.
 }))
 
@@ -126,6 +130,12 @@ vi.mock("@/lib/backup", () => ({
   encryptBackupPayload: vi.fn(),
   decryptBackupPayload: vi.fn(),
   validateBackupJson: vi.fn(),
+  normalizeBackupHistory: vi.fn(() => ({
+    version: 1,
+    notificationDeliveryState: null,
+    trackerDailyCheckpoints: null,
+    torrentDailyCheckpoints: null,
+  })),
   CURRENT_BACKUP_VERSION: 1,
 }))
 
@@ -202,6 +212,7 @@ vi.mock("@/lib/prowlarr/sync", () => ({
 // asks for the row's site, and a row with none serializes from its stored copies.
 // No stored host is one the list carries, so no row reads as a duplicate.
 vi.mock("@/data/tracker-registry", () => ({
+  TRACKER_REGISTRY: [],
   registryEntryFor: vi.fn(),
   registryHostname: vi.fn(() => undefined),
   trackerSiteFor: vi.fn(() => null),
@@ -901,6 +912,7 @@ describe("Token leakage prevention", () => {
       notifyRatioDanger: false,
       notifyZeroSeeding: false,
       notifyRankChange: false,
+      notifyLoginDue: false,
       notifyAnniversary: false,
       notifyBonusCap: false,
       notifyVipExpiring: false,
@@ -1791,6 +1803,7 @@ describe("Backup restore: new notify* column round-trip", () => {
           notifyRatioDanger: true,
           notifyZeroSeeding: true,
           notifyRankChange: true,
+          notifyLoginDue: true,
           notifyAnniversary: true,
           thresholds: null,
           includeTrackerName: true,
@@ -1810,7 +1823,9 @@ describe("Backup restore: new notify* column round-trip", () => {
       insert: () => ({
         values: (vals: Record<string, unknown>) => {
           insertedValues.push(vals)
-          return Promise.resolve()
+          return Object.assign(Promise.resolve(), {
+            returning: () => Promise.resolve([{ id: 1 }]),
+          })
         },
         onConflictDoNothing: () => Promise.resolve(),
       }),
@@ -1820,7 +1835,7 @@ describe("Backup restore: new notify* column round-trip", () => {
         }),
       }),
       delete: () => Promise.resolve(undefined),
-      execute: () => Promise.resolve([]),
+      execute: () => Promise.resolve([{ acquired: true }]),
     }
 
     // Mock db.transaction to invoke the callback with the tx mock
@@ -1900,7 +1915,9 @@ describe("Backup restore: new notify* column round-trip", () => {
       insert: () => ({
         values: (vals: Record<string, unknown>) => {
           insertedValues.push(vals)
-          return Promise.resolve()
+          return Object.assign(Promise.resolve(), {
+            returning: () => Promise.resolve([{ id: 1 }]),
+          })
         },
         onConflictDoNothing: () => Promise.resolve(),
       }),
@@ -1910,7 +1927,7 @@ describe("Backup restore: new notify* column round-trip", () => {
         }),
       }),
       delete: () => Promise.resolve(undefined),
-      execute: () => Promise.resolve([]),
+      execute: () => Promise.resolve([{ acquired: true }]),
     }
 
     ;(db.transaction as ReturnType<typeof vi.fn>).mockImplementation(

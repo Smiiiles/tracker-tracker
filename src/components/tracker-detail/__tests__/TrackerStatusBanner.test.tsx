@@ -77,11 +77,11 @@ function renderBanner(tracker: TrackerSummary, pollError: string | null = null) 
 }
 
 function resumeButton() {
-  return screen.queryByRole("button", { name: "Resume Polling" })
+  return screen.queryByRole("button", { name: "Resume polling" })
 }
 
 function pausedHeading() {
-  return screen.queryByText("Polling Paused")
+  return screen.queryByText("Polling paused")
 }
 
 const AUTO_PAUSED = { pausedAt: "2026-08-10T09:00:00.000Z" }
@@ -100,7 +100,7 @@ describe("TrackerStatusBanner on an active tracker", () => {
     renderBanner(makeTracker(USER_PAUSED))
 
     expect(pausedHeading()).toBeInTheDocument()
-    expect(screen.getByText(/Automated polling is paused by the user/)).toBeInTheDocument()
+    expect(screen.getByText(/You paused polling/)).toBeInTheDocument()
     expect(resumeButton()).not.toBeInTheDocument()
   })
 
@@ -150,7 +150,7 @@ describe("TrackerStatusBanner on a tracker paused while unreachable", () => {
   it("says it retries on its own instead of asking for the key", () => {
     renderBanner(retrying())
 
-    expect(screen.getByText("Tracker Unreachable")).toBeInTheDocument()
+    expect(screen.getByText("Tracker unreachable")).toBeInTheDocument()
     expect(
       screen.getByText(
         /^Polling is paused because the tracker couldn't be reached\. It retries on its own and resumes when the tracker is back\./
@@ -201,8 +201,10 @@ describe("TrackerStatusBanner on a tracker paused while unreachable", () => {
     renderBanner(retrying({ lastError: "Authentication failed" }))
 
     expect(pausedHeading()).toBeInTheDocument()
-    expect(screen.getByText(/Verify your API key is correct before resuming/)).toBeInTheDocument()
-    expect(screen.queryByText("Tracker Unreachable")).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Check the login details in this tracker.s settings, then resume/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Tracker unreachable")).not.toBeInTheDocument()
     // No next-try line is mounted, so nothing asks for the poll interval.
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -223,7 +225,7 @@ describe("TrackerStatusBanner on an archived tracker", () => {
     const { container } = renderBanner(makeTracker({ isActive: false, ...USER_PAUSED }))
 
     expect(container).toBeEmptyDOMElement()
-    expect(screen.queryByText(/Automated polling is paused by the user/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/You paused polling/)).not.toBeInTheDocument()
   })
 
   it("keeps the last error visible instead of losing it with the pause banner", () => {

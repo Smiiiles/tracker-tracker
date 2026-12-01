@@ -83,6 +83,9 @@ vi.mock("@/lib/db/schema", () => ({
     sortOrder: "sortOrder",
     joinedAt: "joinedAt",
     lastAccessAt: "lastAccessAt",
+    lastAccessSource: "lastAccessSource",
+    lastAccessField: "lastAccessField",
+    lastAccessUpdatedAt: "lastAccessUpdatedAt",
     createdAt: "createdAt",
     updatedAt: "updatedAt",
   },
@@ -125,6 +128,7 @@ vi.mock("@/lib/db/schema", () => ({
     notifyRatioDanger: "notifyRatioDanger",
     notifyZeroSeeding: "notifyZeroSeeding",
     notifyRankChange: "notifyRankChange",
+    notifyLoginDue: "notifyLoginDue",
     notifyAnniversary: "notifyAnniversary",
     notifyBonusCap: "notifyBonusCap",
     notifyVipExpiring: "notifyVipExpiring",
@@ -273,6 +277,19 @@ describe("serializeSettingsResponse", () => {
     hasBackupPassword: null,
     backupStoragePath: null,
     credentialVaultEnabled: false,
+    integrationIdentityMode: "none",
+    rankGoals: null,
+    dashboardSettings: null,
+    digestEnabled: false,
+    digestTime: "09:00",
+    digestTimezone: "UTC",
+    digestEmptyBehavior: "skip",
+    digestTargetIds: null,
+    quietHoursEnabled: false,
+    quietHoursStart: "22:00",
+    quietHoursEnd: "07:00",
+    quietHoursTimezone: "UTC",
+    quietHoursCriticalBypass: false,
   }
 
   it("converts null hasProxyPassword to false", () => {
@@ -366,6 +383,8 @@ describe("serializeTrackerResponse excludes encryptedApiToken", () => {
       qbtTag: null,
       mouseholeUrl: null,
       hasMouseholeToken: false,
+      profileReadingEnabled: false,
+      hasProfileCookie: false,
       hideUnreadBadges: false,
       remoteUserId: null,
       platformMeta: null,
@@ -379,6 +398,9 @@ describe("serializeTrackerResponse excludes encryptedApiToken", () => {
       sortOrder: null,
       joinedAt: null,
       lastAccessAt: null,
+      lastAccessSource: null,
+      lastAccessField: null,
+      lastAccessUpdatedAt: null,
       profileUrl: null,
       prowlarrInstanceId: null,
       prowlarrIndexerId: null,
@@ -412,6 +434,12 @@ describe("trackerColumns security invariant", () => {
     expect(columnKeys).toContain("hasMouseholeToken")
   })
 
+  it("does NOT include encryptedProfileCookie, only its presence flag", () => {
+    expect(columnKeys).not.toContain("encryptedProfileCookie")
+    expect(columnKeys).toContain("hasProfileCookie")
+    expect(columnKeys).toContain("profileReadingEnabled")
+  })
+
   it("does NOT include avatarData (large binary, served via dedicated route)", () => {
     expect(columnKeys).not.toContain("avatarData")
     expect(columnKeys).not.toContain("avatarMimeType")
@@ -434,12 +462,17 @@ describe("trackerColumns security invariant", () => {
       "qbtTag",
       "mouseholeUrl",
       "hasMouseholeToken",
+      "profileReadingEnabled",
+      "hasProfileCookie",
       "useProxy",
       "countCrossSeedUnsatisfied",
       "isFavorite",
       "sortOrder",
       "joinedAt",
       "lastAccessAt",
+      "lastAccessSource",
+      "lastAccessField",
+      "lastAccessUpdatedAt",
       "remoteUserId",
       "platformMeta",
       "createdAt",

@@ -240,4 +240,24 @@ describe("auth session cookies", () => {
     await expect(getSession()).resolves.toBeNull()
     await expect(verifyPendingToken(cookieState.get("tt_session")?.value ?? "")).resolves.toBeNull()
   })
+
+  it("refuses a session minted before the current password or salt", async () => {
+    const { createSession, getSession } = await loadAuthModule()
+
+    // The row's fingerprint is FP; this token names an older one, which is what
+    // a password change or recover.cjs reset leaves behind.
+    await createSession("k".repeat(64), "fingerprint-from-a-previous-row", 30)
+
+    await expect(getSession()).resolves.toBeNull()
+  })
+
+  it("refuses a session token that has no fingerprint at all", async () => {
+    const { getSession } = await loadAuthModule()
+
+    cookieState.set("tt_session", {
+      value: JSON.stringify({ payload: { ek: "l".repeat(64) } }),
+    })
+
+    await expect(getSession()).resolves.toBeNull()
+  })
 })

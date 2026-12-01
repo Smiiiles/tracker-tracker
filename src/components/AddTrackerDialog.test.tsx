@@ -59,7 +59,7 @@ describe("AddTrackerDialog digitalcore credentials", () => {
 
     await pickDigitalCore(user)
     await user.type(screen.getByLabelText("Session Cookies"), "uid=56954; pass=abc123def456")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const request = createRequest()
     expect(request).toBeDefined()
@@ -75,7 +75,7 @@ describe("AddTrackerDialog digitalcore credentials", () => {
 
     await pickDigitalCore(user)
     await user.type(screen.getByLabelText("Session Cookies"), "uid=56954; pass=abc123def456")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const test = fetchMock.mock.calls.find(
       ([url]) => String(url) === "/api/trackers/test-connection"
@@ -99,7 +99,7 @@ describe("AddTrackerDialog torrentleech credentials", () => {
     await user.type(screen.getByLabelText("TorrentLeech Username"), "bob")
     await user.type(screen.getByLabelText("TorrentLeech Password"), "hunter2")
     await user.type(screen.getByLabelText("Alt 2FA Token (optional)"), "tok123")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const request = createRequest()
     expect(request).toBeDefined()
@@ -116,7 +116,7 @@ describe("AddTrackerDialog torrentleech credentials", () => {
     await pickTorrentLeech(user)
     await user.type(screen.getByLabelText("TorrentLeech Username"), "bob")
     await user.type(screen.getByLabelText("TorrentLeech Password"), "hunter2")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const blob = JSON.parse(JSON.parse(String(createRequest()?.[1]?.body)).apiToken)
     expect(blob).toEqual({ username: "bob", password: "hunter2" })
@@ -161,7 +161,7 @@ describe("AddTrackerDialog luminance credentials", () => {
     await user.keyboard("{Enter}")
     await user.type(screen.getByLabelText("Cathode-Ray.Tube Username"), "bob")
     await user.type(screen.getByLabelText("Session Cookie (2FA accounts)"), "sid=abc123")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const blob = JSON.parse(JSON.parse(String(createRequest()?.[1]?.body)).apiToken)
     expect(blob).toEqual({ username: "bob", cookies: "sid=abc123", userAgent: navigator.userAgent })
@@ -174,13 +174,13 @@ describe("AddTrackerDialog luminance credentials", () => {
     await user.type(screen.getByPlaceholderText("Search trackers…"), "Cathode")
     await user.keyboard("{Enter}")
     await user.type(screen.getByLabelText("Session Cookie (2FA accounts)"), "cid=1")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
     expect(screen.getByLabelText("Session Cookie (2FA accounts)")).not.toHaveAccessibleDescription(
       /Username is required/
     )
 
     await user.type(screen.getByLabelText("Cathode-Ray.Tube Username"), "bob")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     expect(screen.getByLabelText("Session Cookie (2FA accounts)")).toHaveAccessibleDescription(
       /no sid cookie/
@@ -206,7 +206,7 @@ describe("AddTrackerDialog retrotoon credentials", () => {
 
     await pickRetroToon(user)
     await user.type(screen.getByLabelText("Browser Cookies"), "PHPSESSID=abc123")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const blob = JSON.parse(JSON.parse(String(createRequest()?.[1]?.body)).apiToken)
     expect(blob).toEqual({ cookies: "PHPSESSID=abc123", userAgent: navigator.userAgent })
@@ -218,7 +218,7 @@ describe("AddTrackerDialog retrotoon credentials", () => {
 
     await pickRetroToon(user)
     await user.type(screen.getByLabelText("Browser Cookies"), "Cookie: PHPSESSID=abc123")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const blob = JSON.parse(JSON.parse(String(createRequest()?.[1]?.body)).apiToken)
     expect(blob.cookies).toBe("PHPSESSID=abc123")
@@ -280,7 +280,7 @@ describe("AddTrackerDialog Mousehole fields", () => {
     await paste(user, screen.getByLabelText("API Token"), "not-a-real-mam-cookie")
     await paste(user, screen.getByLabelText("Mousehole URL (optional)"), "http://mh:5010")
     await paste(user, screen.getByLabelText("Mousehole API token"), "tok-7f3a")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const saved = JSON.parse(String(createRequest()?.[1]?.body))
     expect(saved).toMatchObject({
@@ -323,7 +323,7 @@ describe("AddTrackerDialog request bodies", () => {
     await pickTorrentLeech(user)
     await user.type(screen.getByLabelText("TorrentLeech Username"), "bob")
     await user.type(screen.getByLabelText("TorrentLeech Password"), "hunter2")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     const tested = JSON.parse(String(testConnectionRequest()?.[1]?.body))
     expect(tested.slug).toBe("torrentleech")
@@ -334,5 +334,26 @@ describe("AddTrackerDialog request bodies", () => {
     expect(saved.slug).toBe("torrentleech")
     expect(saved).not.toHaveProperty("baseUrl")
     expect(saved).not.toHaveProperty("platformType")
+  })
+})
+
+describe("AddTrackerDialog existing trackers", () => {
+  // Two rows for one site split its stats and rank across trackers that can never
+  // be merged, so a tracker already in the vault stays listed but can't be picked.
+  it("does not let you pick a tracker the vault already holds", async () => {
+    const user = userEvent.setup()
+    render(
+      <AddTrackerDialog
+        open
+        heldSlugs={new Map([["aither", true]])}
+        onClose={vi.fn()}
+        onAdded={vi.fn()}
+      />
+    )
+
+    await user.click(screen.getByPlaceholderText("Search trackers…"))
+
+    expect(screen.getByRole("option", { name: /^Aither/ })).toBeDisabled()
+    expect(screen.getByRole("option", { name: /^Blutopia/ })).toBeEnabled()
   })
 })

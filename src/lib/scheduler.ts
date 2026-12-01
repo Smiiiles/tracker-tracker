@@ -2,14 +2,17 @@
 //
 // Functions: startScheduler, stopScheduler, ensureSchedulerRunning
 //
-// Master scheduler orchestrator. Coordinates all four polling subsystems:
+// Master scheduler orchestrator. Coordinates all five polling subsystems:
 //   tracker-scheduler. Polls tracker APIs for stats.
 //   download-client-scheduler. Polls download clients for torrent data.
 //   backup-scheduler. Runs automated backups.
 //   prowlarr-scheduler. Reads indexer health from Prowlarr.
+//   digest. Sends scheduled notification digests.
 
+import cron, { type ScheduledTask } from "node-cron"
 import { startBackupScheduler, stopBackupScheduler } from "@/lib/backup-scheduler"
 import { ensureIndexes } from "@/lib/db/ensure-indexes"
+import { runDigestIfDue } from "@/lib/digest"
 import {
   ensureClientSchedulerRunning,
   startClientScheduler,
@@ -21,6 +24,7 @@ import {
   startProwlarrScheduler,
   stopProwlarrScheduler,
 } from "@/lib/prowlarr-scheduler"
+import { withBackgroundRestoreGuard } from "@/lib/restore-lock"
 import {
   isTrackerPollingRunning,
   startTrackerPolling,
@@ -32,12 +36,31 @@ import {
 // restart every scheduler with a fresh, never-zeroed key.
 let shuttingDown = false
 
+let digestTask: ScheduledTask | null = null
+
+function startDigestScheduler(encryptionKey: Buffer): void {
+  if (digestTask) return
+  digestTask = cron.schedule("* * * * *", async () => {
+    try {
+      await withBackgroundRestoreGuard("digest", () => runDigestIfDue(encryptionKey))
+    } catch (err) {
+      log.error(err, "Digest scheduler error")
+    }
+  })
+}
+
+function stopDigestScheduler(): void {
+  digestTask?.stop()
+  digestTask = null
+}
+
 export function startScheduler(encryptionKey: Buffer): void {
   if (shuttingDown) return
   startTrackerPolling(encryptionKey)
   startClientScheduler(encryptionKey)
   startBackupScheduler(encryptionKey)
   startProwlarrScheduler(encryptionKey)
+  startDigestScheduler(encryptionKey)
 }
 
 export function stopScheduler(): void {
@@ -45,6 +68,7 @@ export function stopScheduler(): void {
   stopClientScheduler()
   stopBackupScheduler()
   stopProwlarrScheduler()
+  stopDigestScheduler()
 }
 
 // Zero-fills the encryption keys synchronously, before any await. Next's own

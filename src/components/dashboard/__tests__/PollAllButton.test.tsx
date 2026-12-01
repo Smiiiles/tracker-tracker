@@ -41,7 +41,7 @@ describe("PollAllButton", () => {
     await pollAll()
 
     await waitFor(() => expect(showing("Nothing to Poll")).toBe(true))
-    expect(showing("✓ All Polled")).toBe(false)
+    expect(showing("All Polled")).toBe(false)
   })
 
   it("reads a last line that has no newline", async () => {
@@ -51,7 +51,7 @@ describe("PollAllButton", () => {
 
     await pollAll()
 
-    await waitFor(() => expect(showing("✕ Some Failed")).toBe(true))
+    await waitFor(() => expect(showing("Some Failed")).toBe(true))
   })
 
   it("says all polled after a clean run", async () => {
@@ -63,6 +63,6 @@ describe("PollAllButton", () => {
 
     await pollAll()
 
-    await waitFor(() => expect(showing("✓ All Polled")).toBe(true))
+    await waitFor(() => expect(showing("All Polled")).toBe(true))
   })
 })

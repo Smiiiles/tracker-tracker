@@ -2,11 +2,11 @@
 
 "use client"
 
-import { CHART_THEME } from "@/components/charts/lib/theme"
 import { ExternalLinkIcon } from "@/components/ui/Icons"
 import { SectionToggle } from "@/components/ui/SectionToggle"
 import { StatCard } from "@/components/ui/StatCard"
 import { registryEntryFor } from "@/data/tracker-registry"
+import { calendarDayNumber } from "@/lib/login-deadline"
 import type { TrackerSummary } from "@/types/api"
 
 interface TimerEntry {
@@ -43,9 +43,9 @@ export function LoginTimers({ trackers, expanded, onToggleExpanded }: LoginTimer
     })
     .filter((e): e is TimerEntry => e !== null)
     .sort((a, b) => {
-      const now = Date.now()
-      const remA = a.loginIntervalDays * 86400000 - (now - new Date(a.lastAccessAt).getTime())
-      const remB = b.loginIntervalDays * 86400000 - (now - new Date(b.lastAccessAt).getTime())
+      const today = calendarDayNumber(new Date()) ?? 0
+      const remA = (calendarDayNumber(a.lastAccessAt) ?? today) + a.loginIntervalDays - today
+      const remB = (calendarDayNumber(b.lastAccessAt) ?? today) + b.loginIntervalDays - today
       return remA - remB
     })
 
@@ -70,7 +70,7 @@ export function LoginTimers({ trackers, expanded, onToggleExpanded }: LoginTimer
                 title={tracker.name}
                 lastAccessAt={lastAccessAt}
                 loginIntervalDays={loginIntervalDays}
-                accentColor={CHART_THEME.success}
+                accentColor="var(--color-success)"
                 className="p-3 nm-interactive-sm rounded-nm-md"
               />
               <span className="absolute top-2 right-2 text-muted opacity-0 group-hover:opacity-60 transition-opacity duration-150">

@@ -52,6 +52,11 @@ describe("CREDENTIAL_FORMS coverage", () => {
       extraCookieNames: ["sid"],
       requiredCookieNames: ["sid"],
     })
+    expect(CREDENTIAL_FORMS.hdspace).toMatchObject({
+      extraCookieNames: ["cf_clearance", "PHPSESSID", "uid", "pass"],
+      example: "cf_clearance=...; PHPSESSID=...; uid=...; pass=...",
+    })
+    expect(CREDENTIAL_FORMS.fileiplay).toMatchObject({ kind: "login" })
   })
 })
 
@@ -64,18 +69,25 @@ describe("credentialFormFor", () => {
     expect(credentialFormFor({ platform: "gazelle" }).hidesJoinDate).toBe(false)
   })
 
-  it("hides the Join Date field for exactly avistaz, c411, digitalcore, filelist, ggn, iptorrents, luminance, and retrotoon", () => {
+  it("hides the Join Date field for exactly avistaz, c411, carpt, czteam, digitalcore, fileiplay, filelist, ggn, hdspace, iptorrents, luminance, portugas, retrotoon, teamhd, and v3x", () => {
     const hidden = VALID_PLATFORM_TYPES.filter((p) => CREDENTIAL_FORMS[p].hidesJoinDate)
     expect([...hidden].sort()).toEqual(
       [
         "avistaz",
         "c411",
+        "carpt",
+        "czteam",
         "digitalcore",
+        "fileiplay",
         "filelist",
         "ggn",
+        "hdspace",
         "iptorrents",
         "luminance",
+        "portugas",
         "retrotoon",
+        "teamhd",
+        "v3x",
       ].sort()
     )
   })
@@ -149,6 +161,23 @@ describe("buildCredentialBlob", () => {
   it("pairs cookies with the user agent", () => {
     expect(blob("filelist", { cookies: "uid=123; pass=abc" })).toEqual({
       cookies: "uid=123; pass=abc",
+      userAgent: UA,
+    })
+  })
+
+  it("pairs the AnimeBytes token with the username the API cannot report", () => {
+    expect(blob("animebytes", { token: "  abc123  ", username: "  bob  " })).toEqual({
+      token: "abc123",
+      username: "bob",
+    })
+  })
+
+  it("stores a Luminance pasted session with the browser it came from", () => {
+    expect(
+      blob("luminance", { username: "bob", cookies: "sid=abc; cid=def", password: "" })
+    ).toEqual({
+      username: "bob",
+      cookies: "sid=abc; cid=def",
       userAgent: UA,
     })
   })
@@ -287,6 +316,30 @@ describe("validateCredentialValues empty fields", () => {
     expect(
       validateCredentialValues(luminance, values({ username: "bob", cookies: "cid=1" }))
     ).toContain("no sid cookie")
+  })
+
+  it("asks for the AnimeBytes username before its token", () => {
+    expect(validateCredentialValues(CREDENTIAL_FORMS.animebytes, values())).toBe(
+      "Username is required"
+    )
+    expect(validateCredentialValues(CREDENTIAL_FORMS.animebytes, values({ username: "bob" }))).toBe(
+      "API token is required"
+    )
+  })
+
+  it("accepts a Luminance pasted session in place of the password, but needs sid", () => {
+    expect(
+      validateCredentialValues(
+        CREDENTIAL_FORMS.luminance,
+        values({ username: "bob", cookies: "sid=abc; cid=def" })
+      )
+    ).toBeNull()
+    expect(
+      validateCredentialValues(
+        CREDENTIAL_FORMS.luminance,
+        values({ username: "bob", cookies: "cid=def" })
+      )
+    ).toBe('Cookie string has no sid cookie. Copy the entire value after "Cookie:" in DevTools.')
   })
 
   it("accepts a complete set", () => {

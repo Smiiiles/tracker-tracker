@@ -3,11 +3,13 @@
 
 import clsx from "clsx"
 import { type ReactNode, useMemo } from "react"
+import { buildRankTimeline, RankTimeline } from "@/components/dashboard/RankProgress"
 import { AnalyticsCharts } from "@/components/tracker-detail/AnalyticsCharts"
 import { buildCoreStatDescriptors } from "@/components/tracker-detail/CoreStatCards"
 import { PollLog } from "@/components/tracker-detail/PollLog"
 import { SlotRenderer } from "@/components/tracker-detail/SlotRenderer"
 import { StatCard, type TrendDirection } from "@/components/ui/StatCard"
+import type { TrackerRankPath, TrackerUserClass } from "@/data/tracker-registry"
 import {
   findOptimalLayout2Col,
   findOptimalLayout3Col,
@@ -40,6 +42,8 @@ interface AnalyticsTabProps {
   /** The ratio's movement over the last 24 hours */
   ratioTrend?: TrendDirection
   bonusName?: string
+  userClasses?: TrackerUserClass[]
+  rankPaths?: TrackerRankPath[]
   statCardSlots: ResolvedSlot[]
   progressSlots: ResolvedSlot[]
 }
@@ -56,12 +60,18 @@ export function AnalyticsTab({
   delta,
   ratioTrend,
   bonusName,
+  userClasses = [],
+  rankPaths,
   statCardSlots,
   progressSlots,
 }: AnalyticsTabProps) {
   // The requirement the health badge judges against
   const requiredRatio = resolveRequiredRatio(tracker.latestStats?.requiredRatio, tracker)
 
+  const timeline = useMemo(
+    () => buildRankTimeline(snapshots, userClasses, rankPaths),
+    [snapshots, userClasses, rankPaths]
+  )
   // Build core stat descriptors (data, not elements)
   const coreDescriptors = useMemo(
     () => buildCoreStatDescriptors(stats, latestSnapshot, requiredRatio, ratioTrend),
@@ -108,6 +118,7 @@ export function AnalyticsTab({
               tooltip={d.tooltip}
               alert={d.alert}
               alertReason={d.alertReason}
+              valueColor={d.valueColor}
             />
           )
         } else {
@@ -139,15 +150,28 @@ export function AnalyticsTab({
       <SlotRenderer slots={progressSlots} className="flex flex-col gap-10" />
 
       {/* Mobile: 2-col with explicit positioning */}
-      <div className="grid grid-cols-2 gap-5 md:hidden">{renderLayoutCards(layout2)}</div>
+      <div className="grid grid-cols-2 gap-5 md:hidden" data-core-stat-cards>
+        {renderLayoutCards(layout2)}
+      </div>
 
       {/* Medium: 3-col with explicit positioning */}
-      <div className="hidden gap-5 md:grid md:grid-cols-3 lg:hidden">
+      <div className="hidden gap-5 md:grid md:grid-cols-3 lg:hidden" data-core-stat-cards>
         {renderLayoutCards(layout3)}
       </div>
 
       {/* Large: 3 or 4-col with explicit positioning */}
-      <div className={`hidden gap-5 lg:grid ${lgColClass}`}>{renderLayoutCards(layout4)}</div>
+      <div className={`hidden gap-5 lg:grid ${lgColClass}`} data-core-stat-cards>
+        {renderLayoutCards(layout4)}
+      </div>
+
+      {timeline.length > 0 && (
+        <section className="flex flex-col gap-3" data-promotion-history>
+          <h3 className="font-cond text-xs font-semibold uppercase tracking-wider text-secondary">
+            Promotion history
+          </h3>
+          <RankTimeline events={timeline} />
+        </section>
+      )}
 
       <hr className="border-border" />
       <PollLog

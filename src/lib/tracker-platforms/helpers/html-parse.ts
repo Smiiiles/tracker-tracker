@@ -1,7 +1,8 @@
 // src/lib/tracker-platforms/helpers/html-parse.ts
 //
 // Functions: normalizeWhitespace, datePrefix, tryParseCount, tryParseSiteBytes,
-//            isCloudflareInterstitial, isCloudflareChallenge
+//            tryParseCommaDecimalBytes, bytesForUnit, isCloudflareInterstitial,
+//            isCloudflareChallenge
 
 import { parseBytes } from "@/lib/parser"
 
@@ -43,16 +44,22 @@ export function tryParseCount(value: string | null | undefined): number | undefi
  * parseBytes' unit table is case-sensitive and mixes cases across families
  * ("KB" but "KiB"), so a site printing "kB" or "gib" misses it. Uppercasing the
  * whole unit fixes the decimal family and breaks the binary one, since "GiB"
- * becomes "GIB" and matches nothing. Canonicalising per unit is what handles
- * both, and getting it wrong is invisible: the value silently reads as unknown.
+ * becomes "GIB" and matches nothing.
+ *
+ * Tracker pages divide by 1024 at every step but label the result kB, MB, GB
+ * and TB. Those are IEC units wearing decimal labels: TBDev mksize() and
+ * NexusPHP both do this, and AvistaZ proves it with a paired column ("97.30 GB
+ * (99,637 MB)"). Reading the labels as decimal understates a GB by about 7%
+ * and a TB by about 10%. No site in this app prints decimal units, so page
+ * labels map to the binary family. An explicit IEC label keeps its own unit.
  */
-const CANONICAL_UNITS: Record<string, string> = {
+const SITE_UNITS: Record<string, string> = {
   b: "B",
-  kb: "KB",
-  mb: "MB",
-  gb: "GB",
-  tb: "TB",
-  pb: "PB",
+  kb: "KiB",
+  mb: "MiB",
+  gb: "GiB",
+  tb: "TiB",
+  pb: "PiB",
   kib: "KiB",
   mib: "MiB",
   gib: "GiB",
@@ -63,15 +70,39 @@ const CANONICAL_UNITS: Record<string, string> = {
 /**
  * `parseBytes` for site-printed totals, returning undefined instead of throwing
  * so one odd cell cannot abort a whole profile parse. Grouping commas are
- * stripped and the unit is canonicalised, so both "1,024 kB" and "1 GiB" parse.
+ * stripped and the unit is mapped to its binary spelling, so both "1,024 kB"
+ * and "1 GiB" parse as 1 KiB and 1 GiB.
  */
 export function tryParseSiteBytes(value: string): bigint | undefined {
   const match = value.trim().match(/^([\d,.]+)\s*([A-Za-z]+)$/)
   if (!match) return undefined
-  const unit = CANONICAL_UNITS[match[2].toLowerCase()]
+  return bytesForUnit(match[1].replace(/,/g, ""), match[2])
+}
+
+/**
+ * `tryParseSiteBytes` for a site that prints the decimal comma ("1,26 TB",
+ * "0,000 KB"). A comma is the decimal separator here, so stripping it the way
+ * the grouping-comma reader does multiplies the figure by ten for every digit
+ * after it: CZTeam's "79,84 PB" became 7984 PiB. A string carrying both
+ * separators is read the European way ("1.234,56"), otherwise the lone comma is
+ * the decimal point.
+ */
+export function tryParseCommaDecimalBytes(value: string): bigint | undefined {
+  const match = value.trim().match(/^([\d.,]+)\s*([A-Za-z]+)$/)
+  if (!match) return undefined
+  const numeric = match[1]
+  const normalized =
+    numeric.includes(",") && numeric.includes(".")
+      ? numeric.replace(/\./g, "").replace(",", ".")
+      : numeric.replace(",", ".")
+  return bytesForUnit(normalized, match[2])
+}
+
+function bytesForUnit(numeric: string, label: string): bigint | undefined {
+  const unit = SITE_UNITS[label.toLowerCase()]
   if (!unit) return undefined
   try {
-    return parseBytes(`${match[1].replace(/,/g, "")} ${unit}`)
+    return parseBytes(`${numeric} ${unit}`)
   } catch {
     return undefined
   }

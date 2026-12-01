@@ -67,7 +67,7 @@ describe("Add Client form", () => {
     await openAddForm(user)
 
     await chooseType(user, "Transmission")
-    await user.click(screen.getByRole("button", { name: "Create Client" }))
+    await user.click(screen.getByRole("button", { name: "Create client" }))
 
     expect(createdClient()).toMatchObject({ type: "transmission", port: 9091 })
   })
@@ -80,7 +80,7 @@ describe("Add Client form", () => {
     await user.tripleClick(screen.getByLabelText("Port"))
     await user.keyboard("8443")
     await chooseType(user, "Transmission")
-    await user.click(screen.getByRole("button", { name: "Create Client" }))
+    await user.click(screen.getByRole("button", { name: "Create client" }))
 
     expect(createdClient()).toMatchObject({ type: "transmission", port: 8443 })
   })
@@ -95,7 +95,7 @@ describe("Add Client form", () => {
 
     expect(screen.queryByRole("button", { name: "Authentication method" })).toBeNull()
     expect(screen.queryByLabelText("API Key")).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Create Client" }))
+    await user.click(screen.getByRole("button", { name: "Create client" }))
     const sent = createdClient()
     expect(sent).toMatchObject({ type: "transmission", authMethod: "password" })
     expect(sent).not.toHaveProperty("apiKey")
@@ -195,7 +195,7 @@ describe("section header", () => {
       within(section).getByRole("button", { name: "More info, opens documentation" })
     )
 
-    expect(await screen.findByRole("link", { name: "Documentation →" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Documentation" })).toHaveAttribute(
       "href",
       DOCS.DOWNLOAD_CLIENTS.href
     )

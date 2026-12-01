@@ -4,7 +4,7 @@
 // tagGroups, tagGroupMembers, clientSnapshots, backupHistory, dismissedAlerts,
 // draftQuicklinks (column on appSettings), notificationTargets, notificationDeliveryState,
 // trackerDailyCheckpoints, torrentDailyCheckpoints, dbSizeHistory, appLiveness,
-// appCoverageGaps, trackerOutages, prowlarrInstances, prowlarrIndexers
+// appCoverageGaps, trackerOutages, prowlarrInstances, prowlarrIndexers, integrationTokens
 
 import {
   bigint,
@@ -66,6 +66,23 @@ export const appSettings = pgTable("app_settings", {
   backupStoragePath: varchar("backup_storage_path", { length: 500 }),
   draftQuicklinks: text("draft_quicklinks"),
   dashboardSettings: text("dashboard_settings"),
+  rankGoals: text("rank_goals"),
+  /** P18 wishlist JSON: desired registry slug, hidden path keys, goal links. */
+  recruitmentState: text("recruitment_state"),
+  // Migration 0004 added prowlarr_url, encrypted_prowlarr_api_key and
+  // prowlarr_allow_private for the removed Prowlarr import. Those columns stay in
+  // existing databases but are not modeled. Prowlarr monitoring uses its own tables.
+  digestEnabled: boolean("digest_enabled").default(false).notNull(),
+  digestTime: varchar("digest_time", { length: 5 }).default("09:00").notNull(),
+  digestTimezone: varchar("digest_timezone", { length: 64 }).default("UTC").notNull(),
+  digestEmptyBehavior: varchar("digest_empty_behavior", { length: 10 }).default("skip").notNull(),
+  digestTargetIds: text("digest_target_ids"),
+  digestState: text("digest_state"),
+  quietHoursEnabled: boolean("quiet_hours_enabled").default(false).notNull(),
+  quietHoursStart: varchar("quiet_hours_start", { length: 5 }).default("22:00").notNull(),
+  quietHoursEnd: varchar("quiet_hours_end", { length: 5 }).default("07:00").notNull(),
+  quietHoursTimezone: varchar("quiet_hours_timezone", { length: 64 }).default("UTC").notNull(),
+  quietHoursCriticalBypass: boolean("quiet_hours_critical_bypass").default(false).notNull(),
   encryptedOeimgApiKey: text("encrypted_oeimg_api_key"),
   encryptedImgbbApiKey: text("encrypted_imgbb_api_key"),
   encryptedSchedulerKey: text("encrypted_scheduler_key"),
@@ -84,6 +101,15 @@ export const appSettings = pgTable("app_settings", {
    * would make an accidental click unrecoverable.
    */
   credentialVaultEnabled: boolean("credential_vault_enabled").default(false).notNull(),
+  /**
+   * How much tracker identity the read-only integration API may disclose.
+   * "none" is the privacy-preserving default; "trackers" adds tracker names;
+   * "full" adds stored tracker usernames, and only when storeUsernames is on.
+   * This is a response contract, not a storage switch.
+   */
+  integrationIdentityMode: varchar("integration_identity_mode", { length: 10 })
+    .default("none")
+    .notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
@@ -132,7 +158,7 @@ export const trackers = pgTable("trackers", {
   consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
   pausedAt: timestamp("paused_at"),
   userPausedAt: timestamp("user_paused_at"),
-  color: varchar("color", { length: 20 }).default("#00d4ff"),
+  color: varchar("color", { length: 20 }).default("#9e3f1f"),
   qbtTag: varchar("qbt_tag", { length: 100 }),
   remoteUserId: integer("remote_user_id"),
   platformMeta: text("platform_meta"),
@@ -141,6 +167,20 @@ export const trackers = pgTable("trackers", {
   // invariant and the same five lifecycle sites as encryptedCredentials above,
   // so NULL or ciphertext, never "" or a marker.
   encryptedMouseholeToken: text("encrypted_mousehole_token"),
+  /**
+   * P49 opt-in daily profile reading. Off by default: the user must enable it
+   * per tracker and paste a session cookie, because automated page reads may
+   * breach a tracker's rules.
+   */
+  profileReadingEnabled: boolean("profile_reading_enabled").default(false).notNull(),
+  /**
+   * The pasted profile-page session Cookie header, sealed under the master key.
+   *
+   * Same invariant and lifecycle sites as encryptedMouseholeToken above:
+   * NULL or ciphertext, never "" or a marker. It leaves the server only as a
+   * Cookie header to the tracker's own origin.
+   */
+  encryptedProfileCookie: text("encrypted_profile_cookie"),
   avatarData: text("avatar_data"),
   avatarMimeType: varchar("avatar_mime_type", { length: 50 }),
   avatarCachedAt: timestamp("avatar_cached_at"),
@@ -152,6 +192,16 @@ export const trackers = pgTable("trackers", {
   sortOrder: integer("sort_order"),
   joinedAt: date("joined_at"),
   lastAccessAt: date("last_access_at"),
+  // Where lastAccessAt came from: an adapter-reported value ("detected") or an
+  // operator's marker ("manual"). NULL means a legacy row or no value yet.
+  lastAccessSource: varchar("last_access_source", { length: 16 }),
+  // Which field supplied the stored date ("last_login", "Last seen", the
+  // profile's "Last login (profile page)", "manual"), so the ring can say where
+  // the observation came from.
+  lastAccessField: varchar("last_access_field", { length: 64 }),
+  // When that observation was written. A failed poll or a manual fallback does
+  // not move it; only fresh evidence does.
+  lastAccessUpdatedAt: timestamp("last_access_updated_at"),
   profileUrl: text("profile_url"),
   // A pinned Prowlarr indexer. With either id NULL the tracker matches by
   // hostname, unless prowlarrOptOut is set. See prowlarr/matching.ts.
@@ -363,6 +413,7 @@ export const notificationTargets = pgTable("notification_targets", {
   notifyRatioDanger: boolean("notify_ratio_danger").default(false).notNull(),
   notifyZeroSeeding: boolean("notify_zero_seeding").default(false).notNull(),
   notifyRankChange: boolean("notify_rank_change").default(false).notNull(),
+  notifyLoginDue: boolean("notify_login_due").default(false).notNull(),
   notifyAnniversary: boolean("notify_anniversary").default(false).notNull(),
   notifyBonusCap: boolean("notify_bonus_cap").default(false).notNull(),
   notifyVipExpiring: boolean("notify_vip_expiring").default(false).notNull(),
@@ -620,6 +671,35 @@ export const prowlarrIndexers = pgTable(
   (table) => [uniqueIndex("uq_prowlarr_indexer").on(table.instanceId, table.indexerId)]
 )
 
+/**
+ * Read-only integration tokens.
+ *
+ * Only a SHA-256 hash of the bearer token is stored. The plaintext is returned
+ * once by the creation route and is never persisted. Revocations keep the row
+ * so the token remains recognizably revoked rather than becoming an unknown
+ * token; the authentication path rejects any non-null revokedAt.
+ *
+ * These rows are deliberately excluded from backups. A restore therefore
+ * deletes every token instead of resurrecting a token that might have been
+ * revoked after the backup was taken.
+ */
+export const integrationTokens = pgTable(
+  "integration_tokens",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 100 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    scopes: jsonb("scopes").$type<string[]>().notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (table) => [
+    uniqueIndex("uq_integration_tokens_hash").on(table.tokenHash),
+    index("idx_integration_tokens_revoked").on(table.revokedAt),
+  ]
+)
+
 // ── type exports ──────────────────────────────────────────────
 export type AppSettingsRow = typeof appSettings.$inferSelect
 export type TrackerRow = typeof trackers.$inferSelect
@@ -642,3 +722,4 @@ export type AppCoverageGapRow = typeof appCoverageGaps.$inferSelect
 export type TrackerOutageRow = typeof trackerOutages.$inferSelect
 export type ProwlarrInstanceRow = typeof prowlarrInstances.$inferSelect
 export type ProwlarrIndexerRow = typeof prowlarrIndexers.$inferSelect
+export type IntegrationTokenRow = typeof integrationTokens.$inferSelect

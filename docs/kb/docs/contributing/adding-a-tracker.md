@@ -67,7 +67,7 @@ Full template:
 //
 // Validator checks:
 //   - slug: lowercase letters and hyphens only
-//   - platform: "unit3d" | "gazelle" | "ggn" | "nebulance" | "mam" | "avistaz" | "digitalcore" | "filelist" | "btn" | "iptorrents" | "torrentleech" | "hawke" | "retrotoon" | "tr4ker" | "c411" | "animebytes" | "luminance" | "custom"
+//   - platform: "unit3d" | "gazelle" | "ggn" | "nebulance" | "mam" | "avistaz" | "digitalcore" | "filelist" | "btn" | "iptorrents" | "torrentleech" | "hawke" | "retrotoon" | "tr4ker" | "c411" | "animebytes" | "luminance" | "mteam" | "portugas" | "carpt" | "v3x" | "custom"
 //   - apiPath must match platform default:
 //       unit3d   → "/api/user"
 //       gazelle  → "/ajax.php"
@@ -93,7 +93,7 @@ export const mytracker: TrackerRegistryEntry = {
   description: "TODO", // 1-2 sentence overview
 
   // ── Platform & API ──────────────────────────────────────────────────
-  platform: "unit3d", // "unit3d" | "gazelle" | "ggn" | "nebulance" | "mam" | "avistaz" | "digitalcore" | "filelist" | "btn" | "iptorrents" | "torrentleech" | "hawke" | "retrotoon" | "tr4ker" | "c411" | "animebytes" | "luminance" | "custom"
+  platform: "unit3d", // "unit3d" | "gazelle" | "ggn" | "nebulance" | "mam" | "avistaz" | "digitalcore" | "filelist" | "btn" | "iptorrents" | "torrentleech" | "hawke" | "retrotoon" | "tr4ker" | "c411" | "animebytes" | "luminance" | "mteam" | "portugas" | "carpt" | "v3x" | "custom"
   // Platform-specific fields (uncomment for your platform):
   //   gazelleAuthStyle: "token",   // gazelle only. "token" | "raw"
   //   gazelleEnrich: true,         // gazelle only. Enables enrichment call
@@ -250,7 +250,7 @@ description: "The largest general music tracker (also has some software). Has an
 
 #### `platform`
 
-Type: `"unit3d" | "gazelle" | "ggn" | "nebulance" | "mam" | "avistaz" | "digitalcore" | "filelist" | "btn" | "iptorrents" | "torrentleech" | "hawke" | "retrotoon" | "tr4ker" | "c411" | "animebytes" | "luminance" | "custom"`
+Type: `"unit3d" | "gazelle" | "ggn" | "nebulance" | "mam" | "avistaz" | "digitalcore" | "filelist" | "btn" | "iptorrents" | "torrentleech" | "hawke" | "retrotoon" | "tr4ker" | "c411" | "animebytes" | "luminance" | "mteam" | "portugas" | "carpt" | "v3x" | "custom"`
 
 Which adapter handles API requests. This tells the scheduler how to fetch stats. Pick the one that matches the tracker's software.
 
@@ -273,6 +273,10 @@ Which adapter handles API requests. This tells the scheduler how to fetch stats.
 | `"c411"`         | C411, Bearer API key against `/api/user/profile`            |
 | `"animebytes"`   | AnimeBytes, key and username against `/api/stats/personal`  |
 | `"luminance"`    | Luminance, username/password login + profile scraping       |
+| `"mteam"`        | M-Team, API key against `/api/member/profile`               |
+| `"portugas"`     | Portugas, cookie auth + profile scraping                    |
+| `"carpt"`        | CarPT, NexusPHP cookie auth + profile scraping              |
+| `"v3x"`          | V3X, cookie auth against `api.v3x.club/auth/me`             |
 | `"custom"`       | Placeholder, not implemented yet                            |
 
 #### `gazelleAuthStyle`
@@ -328,6 +332,11 @@ The path appended to `url` for API requests. Must match the platform's actual en
 | `ggn`       | `/api.php` |
 | `nebulance` | `/api.php` |
 | `avistaz`   | `/profile` |
+| `c411`      | `/api/user/profile` |
+| `mteam`     | `/api/member/profile` |
+| `portugas`  | `/` |
+| `carpt`     | `/userdetails.php` |
+| `v3x`       | `/auth/me` |
 
 Almost all trackers use the platform default. Only change it if you've verified the tracker deviates.
 
@@ -688,7 +697,12 @@ interface TrackerRules {
 }
 ```
 
-`minimumRatio`, `seedTimeHours`, and `loginIntervalDays` are required even if the tracker has no policy. Use `0` to mean "not enforced."
+`minimumRatio`, `seedTimeHours`, and `loginIntervalDays` remain required for
+read compatibility. Use `0` to mean "not enforced." For new entries, prefer
+`requiredAccountRatio` and `requiredTorrentRatio`: **0 means a confirmed no
+requirement, null means unknown, and an omitted field falls back to the legacy
+value.** The app never copies the account ratio into the per-torrent rule unless
+the entry already declared `satisfactionMode` before P03.
 
 ```typescript
 // From nebulance.ts, ratioless tracker
@@ -713,7 +727,7 @@ rules: {
 
 ### satisfactionMode
 
-`satisfactionMode` says how `seedTimeHours` and `minimumRatio` combine when the app decides whether a single torrent is done seeding. It is optional and opt-in.
+`satisfactionMode` says how `seedTimeHours` and the per-torrent ratio combine when the app decides whether a single torrent is done seeding. New entries should set `requiredTorrentRatio`; legacy entries that set a mode continue to use `minimumRatio` as the torrent ratio. It is optional and deliberately opt-in.
 
 - `"any"` means either threshold clears a torrent. TorrentLeech states this outright: seed to 1:1, **or** seed for your user class's minimum time.
 - `"all"` means both must be met.
@@ -721,7 +735,7 @@ rules: {
 
 Set it only from the tracker's own wording, and quote that wording in a comment above the rule. Setting `"any"` where the tracker means "and" marks torrents satisfied that are not, which is how hit and runs are earned. Leaving it off is always safe.
 
-A mode needs a non-zero `seedTimeHours` or `minimumRatio` to act on. The registry test suite rejects one that has neither.
+A mode needs a non-zero `seedTimeHours`, `requiredTorrentRatio`, or legacy `minimumRatio` to act on. The registry test suite rejects one that has neither.
 
 ```typescript
 // From torrentleech.ts
@@ -735,6 +749,32 @@ rules: {
   loginIntervalDays: 0,
 }
 ```
+
+### Provenance for action fields
+
+Actions and the calculator read rules through `resolveTrackerRules()` in
+`src/lib/tracker-rules.ts`. It returns the values plus a provenance record for
+account ratio, per-torrent ratio, accounted transfer, H&R, login and seeding:
+
+```typescript
+provenance: {
+  accountRatio: {
+    source: "manual" | "api" | "snapshot" | "unknown",
+    verifiedAt: "2026-01-01T00:00:00.000Z" | null,
+    timestampKind: "metric" | "snapshot" | "unknown",
+    freshness: "fresh" | "stale" | "unknown",
+    note?: string,
+  },
+  // ...
+}
+```
+
+Do not invent `verifiedAt` dates. Without an explicit confirmation record the
+source is `"unknown"`. A poll value may carry a snapshot timestamp; that says
+the snapshot's age, not that every metric was independently verified. A manual
+`lastAccessAt` marker is login evidence; opening the tracker or polling its API
+is not. Tests should use synthetic rules rather than claiming a real tracker was
+verified.
 
 For `fullRulesMarkdown`, use array-join format. It keeps diffs clean and avoids multiline template literal indentation issues:
 

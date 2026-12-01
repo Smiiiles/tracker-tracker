@@ -9,7 +9,8 @@
       "!.history",
       "!docs/kb/site",
       "!.omc",
-      "!.claude"
+      "!.claude",
+      "!.impeccable"
     ]
   },
   "assist": {

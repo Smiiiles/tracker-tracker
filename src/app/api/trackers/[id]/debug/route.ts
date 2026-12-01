@@ -68,6 +68,8 @@ export async function POST(_request: Request, props: RouteContext) {
       isActive: trackers.isActive,
       remoteUserId: trackers.remoteUserId,
       useProxy: trackers.useProxy,
+      pausedAt: trackers.pausedAt,
+      lastError: trackers.lastError,
     })
     .from(trackers)
     .where(eq(trackers.id, trackerId))

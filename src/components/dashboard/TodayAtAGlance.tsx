@@ -29,15 +29,16 @@ function UpdatedAt({ iso }: { iso: string | null }) {
 }
 
 export function TodayAtAGlance({ data, variant = "bars", day = "today" }: TodayAtAGlanceProps) {
-  const hasActivity =
-    data.activity.addedToday > 0 ||
-    data.activity.completedToday > 0 ||
-    data.movers.topUploaders.length > 0 ||
-    data.movers.topDownloaders.length > 0
+  // A connected client is enough to show the transfer section. With no
+  // transfer today it still says so, instead of hiding the whole block.
+  const hasClient = data.movers.clientCount > 0
 
   return (
-    <Card>
-      <div className="flex flex-col gap-5">
+    <Card className="w-full" data-today-at-a-glance>
+      <div className="flex w-full min-w-0 flex-col gap-5">
+        <p className="text-xs text-tertiary" data-fleet-period>
+          {day === "today" ? "Today, since 00:00" : "Yesterday, 00:00 to 24:00"}
+        </p>
         <FleetHeadline fleet={data.fleet} day={day} />
 
         <Divider compact />
@@ -47,8 +48,8 @@ export function TodayAtAGlance({ data, variant = "bars", day = "today" }: TodayA
           <H2 className="uppercase tracking-wider">By Tracker</H2>
           <UpdatedAt iso={data.trackerLastUpdated} />
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="nm-inset-sm rounded-nm-md p-4 flex flex-col gap-3">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-3 rounded-nm-md border border-border p-4">
             <H2 className="uppercase tracking-wider">Upload</H2>
             {variant === "bars" ? (
               <TrackerBreakdownBars trackers={data.trackers} metric="upload" day={day} />
@@ -57,7 +58,7 @@ export function TodayAtAGlance({ data, variant = "bars", day = "today" }: TodayA
             )}
           </div>
 
-          <div className="nm-inset-sm rounded-nm-md p-4 flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3 rounded-nm-md border border-border p-4">
             <H2 className="uppercase tracking-wider">Download</H2>
             {variant === "bars" ? (
               <TrackerBreakdownBars trackers={data.trackers} metric="download" day={day} />
@@ -67,11 +68,15 @@ export function TodayAtAGlance({ data, variant = "bars", day = "today" }: TodayA
           </div>
         </div>
 
-        {hasActivity && (
+        {hasClient && (
           <>
             <Divider compact />
-            <div className="flex items-center justify-between">
-              <FleetActivity activity={data.activity} day={day} />
+            <div className="flex items-center justify-between gap-3">
+              {data.activity.addedToday > 0 || data.activity.completedToday > 0 ? (
+                <FleetActivity activity={data.activity} day={day} />
+              ) : (
+                <span className="text-sm font-mono text-tertiary">{`Torrent transfer ${day}`}</span>
+              )}
               <UpdatedAt iso={data.clientLastUpdated} />
             </div>
             <MoversAndShakers movers={data.movers} day={day} />

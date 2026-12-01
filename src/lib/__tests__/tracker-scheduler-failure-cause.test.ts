@@ -39,6 +39,7 @@ import { db } from "@/lib/db"
 import { PROXY_UNUSABLE_ERROR } from "@/lib/error-utils"
 import { log } from "@/lib/logger"
 import { dispatchNotifications } from "@/lib/notifications/dispatch"
+import { LOGIN_EXPIRED_STOP_MESSAGE } from "@/lib/tracker-recovery"
 import { pollTracker } from "@/lib/tracker-scheduler"
 import { isRetryablePollError } from "@/lib/tracker-status"
 
@@ -123,6 +124,53 @@ describe("pollTracker failure logging", () => {
     expect(entry).toBeDefined()
     expect(entry?.[1]).toBe("Poll failed for tracker 42: Poll failed")
     expect(entry?.[0]).toMatchObject({ trackerId: 42, trackerName: "LST", cause: raw })
+  })
+
+  it("stores a retry's auth rejection as itself, never a login-expired marker", async () => {
+    const set = vi.fn(() => chain([{ consecutiveFailures: 5, pausedAt: new Date() }]))
+    vi.mocked(db.update).mockImplementation((() => ({ set })) as never)
+    vi.mocked(db.select).mockImplementation(((cols: Record<string, unknown>) => {
+      const keys = Object.keys(cols ?? {})
+      if (keys.includes("encryptedApiToken")) {
+        return chain([
+          {
+            ...TRACKER_ROW,
+            pausedAt: new Date("2026-10-30T10:00:00.000Z"),
+            consecutiveFailures: 4,
+            lastError: "Authentication failed",
+          },
+        ])
+      }
+      return chain([])
+    }) as never)
+    fetchStats.mockRejectedValue(new Error("Session expired"))
+
+    await pollTracker(42, KEY, false, undefined)
+
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ lastError: "Session expired" }))
+    expect(set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ lastError: LOGIN_EXPIRED_STOP_MESSAGE })
+    )
+  })
+
+  it("stores the ordinary auth error on the failure that pauses", async () => {
+    const set = vi.fn(() => chain([{ consecutiveFailures: 4, pausedAt: new Date() }]))
+    vi.mocked(db.update).mockImplementation((() => ({ set })) as never)
+    vi.mocked(db.select).mockImplementation(((cols: Record<string, unknown>) => {
+      const keys = Object.keys(cols ?? {})
+      if (keys.includes("encryptedApiToken")) {
+        return chain([{ ...TRACKER_ROW, pausedAt: null, consecutiveFailures: 3 }])
+      }
+      return chain([])
+    }) as never)
+    fetchStats.mockRejectedValue(new Error("Session expired"))
+
+    await pollTracker(42, KEY, false, undefined)
+
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ lastError: "Session expired" }))
+    expect(set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ lastError: LOGIN_EXPIRED_STOP_MESSAGE })
+    )
   })
 
   it("drops the bound params from a database failure's cause", async () => {

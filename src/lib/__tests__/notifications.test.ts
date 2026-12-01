@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { NotificationTargetRow } from "@/lib/db/schema"
 import type { NotificationTargetType, SnapshotContext } from "@/lib/notifications/types"
+import { validateNotificationConfig } from "@/lib/notifications/validate"
 
 // Mock DB so dispatch.ts can be imported without a live database connection
 vi.mock("@/lib/db", () => ({
@@ -41,6 +42,7 @@ function makeTarget(overrides: Partial<NotificationTargetRow> = {}): Notificatio
     notifyRatioDanger: false,
     notifyZeroSeeding: false,
     notifyRankChange: false,
+    notifyLoginDue: false,
     notifyAnniversary: false,
     notifyBonusCap: false,
     notifyVipExpiring: false,
@@ -128,7 +130,81 @@ describe("validateNotificationConfig", () => {
   it("rejects Discord config with missing webhookUrl", async () => {
     const { validateNotificationConfig } = await import("@/lib/notifications/validate")
     const result = validateNotificationConfig("discord", {})
-    expect(result).toMatch(/webhookUrl/)
+    expect(result).toMatch(/Discord webhook URL/)
+  })
+
+  it("accepts a valid Telegram config without exposing the token", async () => {
+    const token = "123456:ABCdefGHIjklMNOpqrsTUVwxyz123456789"
+    const result = validateNotificationConfig("telegram", {
+      botToken: token,
+      chatId: "-1001234567890",
+    })
+    expect(result).toBeNull()
+  })
+
+  it("rejects malformed Telegram tokens without echoing them", async () => {
+    const token = "not-a-token"
+    const result = validateNotificationConfig("telegram", {
+      botToken: token,
+      chatId: "-1001234567890",
+    })
+    expect(result).toBe("Enter a valid Telegram bot token.")
+    expect(result).not.toContain(token)
+  })
+
+  it("rejects Telegram chat IDs that are neither numeric nor @channel", async () => {
+    const result = validateNotificationConfig("telegram", {
+      botToken: "123456:ABCdefGHIjklMNOpqrsTUVwxyz123456789",
+      chatId: "not a chat",
+    })
+    expect(result).toBe("The chat ID must be a number or an @channel name.")
+  })
+
+  it("accepts public and explicitly local ntfy configurations", async () => {
+    expect(
+      validateNotificationConfig("ntfy", {
+        serverUrl: "https://ntfy.sh",
+        topic: "synthetic_topic",
+        authToken: "tk_synthetic",
+      })
+    ).toBeNull()
+    expect(
+      validateNotificationConfig("ntfy", {
+        serverUrl: "http://127.0.0.1:8080",
+        topic: "synthetic_topic",
+        allowPrivateNetwork: true,
+      })
+    ).toBeNull()
+  })
+
+  it("rejects a private ntfy server without the explicit opt-in", async () => {
+    expect(
+      validateNotificationConfig("ntfy", {
+        serverUrl: "http://127.0.0.1:8080",
+        topic: "synthetic_topic",
+      })
+    ).toBe(
+      'That ntfy server is on a private network. Turn on "Allow private network" for a self-hosted server.'
+    )
+  })
+
+  it("rejects invalid ntfy topics and credential-bearing URLs", async () => {
+    expect(
+      validateNotificationConfig("ntfy", { serverUrl: "https://ntfy.sh", topic: "bad topic" })
+    ).toBe("The ntfy topic can use 1 to 64 letters, numbers, _ or -.")
+    expect(
+      validateNotificationConfig("ntfy", {
+        serverUrl: "https://user:pass@ntfy.sh",
+        topic: "synthetic_topic",
+      })
+    ).toBe("Remove the username and password from the ntfy server URL.")
+    expect(
+      validateNotificationConfig("ntfy", {
+        serverUrl: "https://ntfy.sh",
+        topic: "synthetic_topic",
+        authToken: "bad token",
+      })
+    ).toBe("Enter a valid ntfy access token.")
   })
 
   it("rejects unknown notification type", async () => {
@@ -138,6 +214,22 @@ describe("validateNotificationConfig", () => {
       {}
     )
     expect(result).toMatch(/not yet supported/)
+  })
+})
+
+describe("buildTelegramMessage", () => {
+  it("sends plain text with literal special characters and no Discord bold markers", async () => {
+    const { buildTelegramMessage } = await import("@/lib/notifications/payload")
+    const text = buildTelegramMessage({
+      eventType: "ratio_drop",
+      trackerName: "Synthetic <Tracker> & Co",
+      includeTrackerName: true,
+      storeUsernames: true,
+      data: { currentRatio: 0.5, previousRatio: 1, minimumRatio: 1 },
+    })
+    expect(text).toContain("Synthetic <Tracker> & Co")
+    expect(text).not.toContain("**")
+    expect(text.length).toBeLessThanOrEqual(4096)
   })
 })
 
@@ -245,6 +337,57 @@ describe("detectEvents new event types", () => {
     const ctx = makeContext({ previousGroup: "Power User", currentGroup: "Power User" })
     const target = makeTarget({ notifyRankChange: true })
     expect(detectEvents(ctx, target)).not.toContain("rank_change")
+  })
+
+  it("fires 'ratio_near_danger' inside the 10% band above the minimum", async () => {
+    const { detectEvents } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({ previousRatio: 1.2, currentRatio: 1.05, minimumRatio: 1 })
+    const target = makeTarget({ notifyRatioDanger: true })
+    const events = detectEvents(ctx, target)
+    expect(events).toContain("ratio_near_danger")
+    expect(events).not.toContain("ratio_danger")
+  })
+
+  it("does not fire 'ratio_near_danger' below the minimum", async () => {
+    const { detectEvents } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({ previousRatio: 1.2, currentRatio: 0.95, minimumRatio: 1 })
+    const target = makeTarget({ notifyRatioDanger: true })
+    expect(detectEvents(ctx, target)).not.toContain("ratio_near_danger")
+  })
+
+  it("fires 'target_reached' on the transition and prioritises it over rank_change", async () => {
+    const { detectEvents } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({
+      previousGroup: "Power User",
+      currentGroup: "Super User",
+      targetReached: true,
+      previousTargetReached: false,
+      targetRank: "Super User",
+    })
+    const target = makeTarget({ notifyRankChange: true })
+    const events = detectEvents(ctx, target)
+    expect(events).toContain("target_reached")
+    expect(events).not.toContain("rank_change")
+  })
+
+  it("does not fire 'target_reached' when the target was already reached", async () => {
+    const { detectEvents } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({
+      targetReached: true,
+      previousTargetReached: true,
+      targetRank: "Power User",
+    })
+    const target = makeTarget({ notifyRankChange: true })
+    expect(detectEvents(ctx, target)).not.toContain("target_reached")
+  })
+
+  it("fires 'login_due' inside 7 days only when its toggle is on", async () => {
+    const { detectEvents } = await import("@/lib/notifications/dispatch")
+    const due = makeContext({ loginDueInDays: 6 })
+    expect(detectEvents(due, makeTarget({ notifyLoginDue: true }))).toContain("login_due")
+    expect(detectEvents(due, makeTarget({ notifyLoginDue: false }))).not.toContain("login_due")
+    const later = makeContext({ loginDueInDays: 8 })
+    expect(detectEvents(later, makeTarget({ notifyLoginDue: true }))).not.toContain("login_due")
   })
 
   it("does not fire 'rank_change' when group is redacted", async () => {
@@ -363,6 +506,47 @@ describe("buildDiscordEmbed new event types", () => {
     expect(embed.description).toContain("MyTracker")
   })
 
+  it("produces correct embed for target_reached event", async () => {
+    const { buildDiscordEmbed } = await import("@/lib/notifications/payload")
+    const embed = buildDiscordEmbed({
+      eventType: "target_reached",
+      trackerName: "MyTracker",
+      includeTrackerName: true,
+      storeUsernames: true,
+      data: { targetRank: "Power User", newGroup: "Power User" },
+    })
+    expect(embed.title).toBe("Target Reached")
+    expect(embed.description).toContain("Power User")
+  })
+
+  it("produces correct embed for ratio_near_danger event", async () => {
+    const { buildDiscordEmbed } = await import("@/lib/notifications/payload")
+    const embed = buildDiscordEmbed({
+      eventType: "ratio_near_danger",
+      trackerName: "MyTracker",
+      includeTrackerName: true,
+      storeUsernames: true,
+      data: { currentRatio: 1.05, minimumRatio: 1 },
+    })
+    expect(embed.title).toBe("Ratio Near Minimum")
+    expect(embed.description).toContain("1.05")
+    expect(embed.description).toContain("1.00")
+    expect(embed.description).toContain("10%")
+  })
+
+  it("produces correct embed for login_due event", async () => {
+    const { buildDiscordEmbed } = await import("@/lib/notifications/payload")
+    const embed = buildDiscordEmbed({
+      eventType: "login_due",
+      trackerName: "MyTracker",
+      includeTrackerName: true,
+      storeUsernames: true,
+      data: { daysUntilLogin: 3 },
+    })
+    expect(embed.title).toBe("Login Due Soon")
+    expect(embed.description).toContain("3 days")
+  })
+
   it("produces correct embed for zero_seeding event", async () => {
     const { buildDiscordEmbed } = await import("@/lib/notifications/payload")
     const embed = buildDiscordEmbed({
@@ -456,6 +640,30 @@ describe("buildEventData", () => {
     expect(typeof data.bufferBytes).toBe("number")
   })
 
+  it("target_reached passes the saved target and current group", async () => {
+    const { buildEventData } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({ targetRank: "Super User", currentGroup: "Super User" })
+    expect(buildEventData("target_reached", ctx)).toEqual({
+      newGroup: "Super User",
+      targetRank: "Super User",
+    })
+  })
+
+  it("ratio_near_danger passes the current ratio and threshold", async () => {
+    const { buildEventData } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({ currentRatio: 1.05, minimumRatio: 1 })
+    expect(buildEventData("ratio_near_danger", ctx)).toEqual({
+      currentRatio: 1.05,
+      minimumRatio: 1,
+    })
+  })
+
+  it("login_due passes the remaining days", async () => {
+    const { buildEventData } = await import("@/lib/notifications/dispatch")
+    const ctx = makeContext({ loginDueInDays: 4 })
+    expect(buildEventData("login_due", ctx)).toEqual({ daysUntilLogin: 4 })
+  })
+
   it("buffer_milestone with null currentBufferBytes returns 0", async () => {
     // Catches: Number(null) returning 0 correctly vs. a refactor that introduces
     // a null check path that forgets to coerce.
@@ -512,14 +720,14 @@ describe("validateNotificationConfig edge cases", () => {
     // pass through to the regex test (which would also fail, but for the wrong reason).
     const { validateNotificationConfig } = await import("@/lib/notifications/validate")
     const result = validateNotificationConfig("discord", { webhookUrl: "" })
-    expect(result).toMatch(/webhookUrl/)
+    expect(result).toMatch(/Discord webhook URL/)
   })
 
   it("rejects Discord config with whitespace-only webhookUrl", async () => {
     // Catches: validation only checking typeof but not trimming before the check.
     const { validateNotificationConfig } = await import("@/lib/notifications/validate")
     const result = validateNotificationConfig("discord", { webhookUrl: "   " })
-    expect(result).toMatch(/webhookUrl/)
+    expect(result).toMatch(/Discord webhook URL/)
   })
 
   it("rejects Discord config where webhookUrl is a number, not a string", async () => {
@@ -527,7 +735,7 @@ describe("validateNotificationConfig edge cases", () => {
     // if the guard were missing and coercion happened silently.
     const { validateNotificationConfig } = await import("@/lib/notifications/validate")
     const result = validateNotificationConfig("discord", { webhookUrl: 12345 as unknown as string })
-    expect(result).toMatch(/webhookUrl/)
+    expect(result).toMatch(/Discord webhook URL/)
   })
 
   it("gotify returns a 'not yet supported' message (not null, not 'Unsupported')", async () => {
@@ -730,7 +938,8 @@ describe("dispatchNotifications tracker_down cooldown", () => {
       },
     ]
     vi.mocked(db.select).mockReturnValue({
-      from: () => ({ where: async () => snoozed }),
+      // limit is the quiet-hours settings read; no row means quiet hours are off.
+      from: () => ({ where: async () => snoozed, limit: async () => [] }),
     } as never)
     const upsert = vi.fn().mockResolvedValue(undefined)
     vi.mocked(db.insert).mockReturnValue({

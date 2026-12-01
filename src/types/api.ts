@@ -11,6 +11,7 @@ import type { PlatformType } from "@/data/platform-types"
 import type { DownloadClientRow, NotificationTargetRow, ProwlarrInstanceRow } from "@/lib/db/schema"
 import type { SystemEvent } from "@/lib/events"
 import type { NotificationThresholds } from "@/lib/notifications/types"
+import type { RankManualValuesByTracker } from "@/lib/rank-manual-values"
 import type { PlatformMeta } from "@/types/tracker-stats"
 
 /** Fields shared between TrackerLatestStats and Snapshot */
@@ -72,6 +73,10 @@ export interface TrackerSummary {
   qbtTag: string | null
   mouseholeUrl: string | null
   hasMouseholeToken: boolean
+  /** P49 opt-in daily profile reading, off unless the user enables it. */
+  profileReadingEnabled?: boolean
+  /** Whether a session cookie is stored; the cookie itself never leaves the server. */
+  hasProfileCookie?: boolean
   useProxy: boolean
   countCrossSeedUnsatisfied: boolean
   hideUnreadBadges: boolean
@@ -79,6 +84,11 @@ export interface TrackerSummary {
   sortOrder: number | null
   joinedAt: string | null
   lastAccessAt: string | null
+  lastAccessSource?: "detected" | "manual" | null
+  /** Field or page row that supplied lastAccessAt; "manual" for an operator mark. */
+  lastAccessField?: string | null
+  /** ISO instant of the observation that wrote lastAccessAt. */
+  lastAccessUpdatedAt?: string | null
   remoteUserId: number | null
   platformMeta: PlatformMeta | null
   createdAt: string
@@ -189,16 +199,22 @@ export interface QbitmanageTagConfig {
 export interface DashboardSettings {
   showHealthIndicators: boolean
   showLoginTimers: boolean
-  showRankStacks: boolean
   showTodayAtAGlance: boolean
-  /** When false, WebGL charts are swapped for 2D substitutes. Defaults to true. */
-  enable3DCharts: boolean
+  /** P66: show the What's next panel below the fleet totals. */
+  showWhatsNext: boolean
+  /**
+   * For trackers whose adapter cannot detect a login, opening the site from a
+   * card records today's login. The 10-second Undo stays available on the card.
+   */
+  markLoginOnSiteOpen: boolean
   /**
    * Hatched background bands marking ranges where nothing was being collected.
    * On by default: a flat region with no explanation is the failure this
    * feature exists to prevent, so the explanation has to be opt-out.
    */
   showOutageBands: boolean
+  /** P47 manual rank values, stored in the existing dashboardSettings JSON. */
+  rankManualValues: RankManualValuesByTracker
 }
 
 export type GlanceDay = "today" | "yesterday"
@@ -221,6 +237,8 @@ export interface TodayAtAGlance {
     uploadDelta: string
     downloadDelta: string
     bufferDelta: string
+    /** Per-tracker bonus change; null when fewer than two readings exist today. */
+    seedbonusChange: number | null
   }>
   activity: {
     addedToday: number
@@ -272,10 +290,11 @@ export type DayRange = 0 | 1 | 7 | 30 | 90 | 365
 export const DASHBOARD_SETTINGS_DEFAULTS: DashboardSettings = {
   showHealthIndicators: true,
   showLoginTimers: true,
-  showRankStacks: true,
   showTodayAtAGlance: true,
-  enable3DCharts: true,
+  showWhatsNext: true,
+  markLoginOnSiteOpen: true,
   showOutageBands: true,
+  rankManualValues: {},
 }
 
 /** API response shape for download clients (credentials stripped, dates serialized) */

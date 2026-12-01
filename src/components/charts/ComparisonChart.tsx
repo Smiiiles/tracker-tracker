@@ -49,7 +49,7 @@ type ChartMetric = "uploaded" | "downloaded" | "ratio" | "buffer" | "seedbonus" 
 const METRIC_COLOR: Record<ChartMetric, string> = {
   uploaded: CHART_THEME.upload,
   downloaded: CHART_THEME.download,
-  ratio: CHART_THEME.positive,
+  ratio: CHART_THEME.ratio,
   buffer: CHART_THEME.upload,
   seedbonus: CHART_THEME.accent,
   active: CHART_THEME.accent,
@@ -58,7 +58,7 @@ const METRIC_COLOR: Record<ChartMetric, string> = {
 const METRIC_DIM: Record<ChartMetric, string> = {
   uploaded: CHART_THEME.accentDim,
   downloaded: CHART_THEME.warnDim,
-  ratio: hexToRgba(CHART_THEME.positive, 0.15),
+  ratio: hexToRgba(CHART_THEME.ratio, 0.15),
   buffer: CHART_THEME.accentDim,
   seedbonus: CHART_THEME.accentDim,
   active: CHART_THEME.accentDim,
@@ -137,11 +137,9 @@ function buildAverageSeries(
       lineStyle: {
         color,
         width: 3,
-        shadowColor: color,
-        shadowBlur: 12,
       },
       emphasis: {
-        lineStyle: { shadowBlur: 20, shadowColor: color },
+        lineStyle: {},
       },
       areaStyle: {
         color: {
@@ -249,11 +247,9 @@ export function buildComparisonOption(
         lineStyle: {
           color: totalColor,
           width: 3,
-          shadowColor: totalColor,
-          shadowBlur: 12,
         },
         emphasis: {
-          lineStyle: { shadowBlur: 20, shadowColor: totalColor },
+          lineStyle: {},
         },
       },
     ]
@@ -298,18 +294,13 @@ export function buildComparisonOption(
           color: tracker.color,
           width: useStacked ? 1 : 2,
           // Omitting the glow while stacked would carry the line view's glow into the stacked view
-          shadowColor: useStacked ? undefined : tracker.color,
-          shadowBlur: useStacked ? undefined : 8,
         },
         // Nested objects merge too, so the same rule applies one level down:
         // an emphasis that omits lineStyle leaves the previous hover glow on
         // the series rather than clearing it.
         emphasis: {
           focus: "series" as const,
-          lineStyle: {
-            shadowBlur: useStacked ? undefined : 16,
-            shadowColor: useStacked ? undefined : tracker.color,
-          },
+          lineStyle: {},
         },
       }
     })

@@ -9,6 +9,7 @@ import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 import { hexToRgba } from "@/lib/color-utils"
 import { formatAccountAge, formatJoinedDate } from "@/lib/formatters"
 import { isRedacted } from "@/lib/privacy"
+import { checkAnniversaryMilestone } from "@/lib/tracker-events"
 import type { TrackerLatestStats, TrackerSummary } from "@/types/api"
 
 interface UserProfileCardProps {
@@ -28,11 +29,12 @@ export function UserProfileCard({
 
   const accountAge = formatAccountAge(tracker.joinedAt)
   const joinedDate = formatJoinedDate(tracker.joinedAt)
+  const milestone = checkAnniversaryMilestone(tracker.joinedAt)
 
   return (
-    <div className="nm-raised bg-elevated px-4 sm:px-6 py-5 w-full sm:w-fit rounded-nm-lg">
+    <div className="w-full border border-border bg-raised p-4 sm:w-fit sm:min-w-[24rem]">
       <div className="flex items-center gap-6">
-        <div className="flex items-center justify-center w-14 h-14 nm-inset-sm bg-control-bg shrink-0 overflow-hidden rounded-nm-pill">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden border border-border bg-elevated">
           {tracker.remoteUserId ? (
             <TrackerAvatar trackerId={tracker.id} accentColor={tc} />
           ) : (
@@ -52,6 +54,7 @@ export function UserProfileCard({
               <RankTooltip
                 currentRank={stats.group}
                 userClasses={registryEntry.userClasses}
+                rankPaths={registryEntry.rankPaths}
                 accentColor={tc}
               />
             ) : stats.group ? (
@@ -61,12 +64,22 @@ export function UserProfileCard({
             ) : null}
           </div>
           {(joinedDate || accountAge) && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
               {joinedDate && (
-                <span className="text-xs font-mono text-muted">Joined {joinedDate}</span>
+                <span className="whitespace-nowrap text-xs font-mono text-secondary">
+                  Joined {joinedDate}
+                </span>
               )}
-              {joinedDate && accountAge && <span className="text-xs font-mono text-muted">·</span>}
-              {accountAge && <span className="text-xs font-mono text-muted">{accountAge}</span>}
+              {accountAge && (
+                <span className="whitespace-nowrap text-xs font-mono text-secondary">
+                  {joinedDate ? `(${accountAge})` : accountAge}
+                </span>
+              )}
+              {milestone && (
+                <Badge variant="accent" data-anniversary-marker>
+                  {milestone.label}
+                </Badge>
+              )}
             </div>
           )}
         </div>

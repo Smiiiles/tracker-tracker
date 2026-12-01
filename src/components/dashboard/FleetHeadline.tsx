@@ -1,7 +1,6 @@
-// src/components/dashboard/FleetHeadline.tsx
+﻿// src/components/dashboard/FleetHeadline.tsx
 "use client"
 
-import { CHART_THEME } from "@/components/charts/lib/theme"
 import {
   DownloadArrowIcon,
   RatioIcon,
@@ -49,53 +48,58 @@ export function FleetHeadline({ fleet, day = "today" }: FleetHeadlineProps) {
   const bufferPct = computePctChange(fleet.bufferDelta, fleet.bufferDeltaYesterday)
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+    <div className="grid w-full min-w-0 grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
       <StatCard
+        className="min-w-0"
         label="Upload gained"
         value={uploadParts.num}
         unit={uploadParts.unit}
         subValue={pctLabel(uploadPct, versus)}
-        accentColor={CHART_THEME.upload}
+        accentColor="var(--color-upload)"
         icon={<UploadArrowIcon width="16" height="16" />}
       />
 
       <StatCard
+        className="min-w-0"
         label="Download gained"
         value={downloadParts.num}
         unit={downloadParts.unit}
         subValue={pctLabel(downloadPct, versus)}
-        accentColor={CHART_THEME.download}
+        accentColor="var(--color-download)"
         icon={<DownloadArrowIcon width="16" height="16" />}
       />
 
       <StatCard
+        className="min-w-0"
         label="Buffer change"
         value={bufferParts.num}
         unit={bufferParts.unit}
         subValue={pctLabel(bufferPct, versus)}
-        accentColor={CHART_THEME.accent}
+        accentColor="var(--color-accent)"
         icon={<ShieldIcon width="16" height="16" />}
       />
 
       <StatCard
+        className="min-w-0"
         label="Ratio change"
         value={ratio?.text ?? "—"}
         trend={ratio?.direction}
         accentColor={
           ratio?.direction === "down"
-            ? CHART_THEME.danger
+            ? "var(--color-danger)"
             : ratio?.direction === "up"
-              ? CHART_THEME.success
-              : CHART_THEME.neutral
+              ? "var(--color-success)"
+              : "var(--color-neutral)"
         }
         icon={<RatioIcon width="16" height="16" />}
       />
 
       <StatCard
+        className="min-w-0"
         label="Bonus gained"
         value={seedbonusDisplay}
         unit="pts"
-        accentColor={CHART_THEME.violet}
+        accentColor="var(--color-violet)"
         icon={<StarIcon width="16" height="16" />}
       />
     </div>

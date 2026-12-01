@@ -8,11 +8,17 @@
 // the same requirement as the health badge, which takes the live figure first
 // and the registry's second.
 
-import { act, render, screen } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act, render as rtlRender, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactElement } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Snapshot, TrackerSummary } from "@/types/api"
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 const getSnapshotsForTracker = vi.fn()
 vi.mock("@/lib/server-data", () => ({
@@ -52,7 +58,10 @@ vi.mock("@/components/tracker-detail/TrackerDetailHeader", () => ({
     </button>
   ),
 }))
-vi.mock("@/components/dashboard/RankProgress", () => ({ RankProgress: () => null }))
+vi.mock("@/components/dashboard/RankProgress", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/dashboard/RankProgress")>()),
+  RankProgress: () => null,
+}))
 vi.mock("@/components/dashboard/TorrentsTab", () => ({ TorrentsTab: () => null }))
 vi.mock("@/components/TrackerCredentialsSheet", () => ({ TrackerCredentialsSheet: () => null }))
 vi.mock("@/components/TrackerSettingsSheet", () => ({ TrackerSettingsSheet: () => null }))
@@ -177,6 +186,8 @@ describe("ratio trend from the page to the card", () => {
         initialRecentSnapshots={RECENT}
         initialTagGroups={[]}
         initialQbitmanageConfig={null}
+        initialRankGoals={null}
+        initialRankManualValues={{}}
       />
     )
 
@@ -202,6 +213,8 @@ describe("ratio trend from the page to the card", () => {
         initialRecentSnapshots={RECENT}
         initialTagGroups={[]}
         initialQbitmanageConfig={null}
+        initialRankGoals={null}
+        initialRankManualValues={{}}
       />
     )
     await act(async () => {
@@ -244,6 +257,8 @@ describe("required ratio from the tracker row to the cards and the chart", () =>
         initialRecentSnapshots={RECENT}
         initialTagGroups={[]}
         initialQbitmanageConfig={null}
+        initialRankGoals={null}
+        initialRankManualValues={{}}
       />
     )
 

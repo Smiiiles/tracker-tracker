@@ -2,7 +2,6 @@
 "use client"
 
 import { H2 } from "@typography"
-import dynamic from "next/dynamic"
 import { useState } from "react"
 import { ParallelTorrentsChart } from "@/components/charts/ParallelTorrentsChart"
 import { StorageSunburst } from "@/components/charts/StorageSunburst"
@@ -27,15 +26,10 @@ import {
   TorrentStatCards,
   UnsatisfiedTorrentsTable,
 } from "@/components/dashboard/torrents"
-import { useDashboardSettings } from "@/components/dashboard/useDashboardSettings"
 import { Card, LazySection, Notice, StatusDot, TorrentTabSkeleton } from "@/components/ui"
+import { XIcon } from "@/components/ui/Icons"
 import type { TrackerTorrentsData } from "@/hooks/useTrackerTorrents"
 import { formatSpeed, formatTimeAgo } from "@/lib/formatters"
-
-const TorrentAgeScatter3D = dynamic(
-  () => import("@/components/charts/TorrentAgeScatter3D").then((m) => m.TorrentAgeScatter3D),
-  { ssr: false }
-)
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,10 +55,6 @@ function TorrentsTab({
   trackerSeedingCount,
 }: TorrentsTabProps) {
   const [staleDismissed, setStaleDismissed] = useState(false)
-  const dashSettings = useDashboardSettings()
-  // Gate on `loaded` so echarts-gl is never mounted on the strength of the default for a
-  // user who has WebGL charts switched off. See AnalyticsSection for the same reasoning.
-  const use3DScatter = dashSettings.loaded && dashSettings.settings.enable3DCharts
 
   if (data.loading) {
     return <TorrentTabSkeleton />
@@ -101,7 +91,7 @@ function TorrentsTab({
       {/* Stale data banner that's dismissible, reappears on next mount */}
       {data.stale && data.cachedAt && !staleDismissed && (
         <div className="px-4 py-3 text-xs font-mono text-secondary nm-inset-sm rounded-nm-md flex items-center gap-2">
-          <span className="text-warn">●</span>
+          <span className="block h-1.5 w-1.5 shrink-0 bg-warn" />
           <span className="flex-1">
             Showing cached data from {formatTimeAgo(data.cachedAt)} (client offline)
           </span>
@@ -111,7 +101,7 @@ function TorrentsTab({
             className="text-muted hover:text-secondary transition-colors text-sm leading-none"
             aria-label="Dismiss stale data banner"
           >
-            ✕
+            <XIcon width="12" height="12" />
           </button>
         </div>
       )}
@@ -123,7 +113,7 @@ function TorrentsTab({
             {data.activelyDownloading.length > 0 && <StatusDot tone="warn" glow />}
             Active Downloads ({data.activelyDownloading.length})
             {data.activelyDownloading.length > 0 && (
-              <span className="font-mono text-warn ml-auto mr-2 text-2xs normal-case tracking-normal">
+              <span className="font-mono text-warn ml-auto mr-2 text-xs normal-case tracking-normal">
                 {formatSpeed(data.activelyDownloading.reduce((s, t) => s + t.downloadSpeed, 0))}
               </span>
             )}
@@ -142,7 +132,7 @@ function TorrentsTab({
             )}
             Active Uploads ({data.activelySeedingTorrents.length})
             {data.activelySeedingTorrents.length > 0 && (
-              <span className="font-mono text-accent ml-auto mr-2 text-2xs normal-case tracking-normal">
+              <span className="font-mono text-accent ml-auto mr-2 text-xs normal-case tracking-normal">
                 {formatSpeed(data.activelySeedingTorrents.reduce((s, t) => s + t.uploadSpeed, 0))}
               </span>
             )}
@@ -286,18 +276,10 @@ function TorrentsTab({
         <TorrentAvgSeedTime torrents={data.torrents} accentColor={accentColor} />
       </Card>
 
-      {/* Torrent library scatter. 3D when WebGL charts are enabled, 2D otherwise */}
+      {/* Torrent library scatter */}
       <LazySection minHeight={400}>
-        <Card
-          title={use3DScatter ? "Torrent Library (3D Scatter)" : "Torrent Library (Scatter)"}
-          trackerColor={accentColor}
-          className="flex flex-col gap-4"
-        >
-          {use3DScatter ? (
-            <TorrentAgeScatter3D torrents={data.torrents} accentColor={accentColor} />
-          ) : (
-            <TorrentAgeScatter2D torrents={data.torrents} accentColor={accentColor} />
-          )}
+        <Card title="Torrent library" trackerColor={accentColor} className="flex flex-col gap-4">
+          <TorrentAgeScatter2D torrents={data.torrents} accentColor={accentColor} />
         </Card>
       </LazySection>
 

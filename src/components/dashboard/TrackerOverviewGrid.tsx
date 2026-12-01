@@ -136,7 +136,7 @@ function TrackerOverviewGrid({ trackers, showHealthIndicators = true }: TrackerO
             <ChevronToggle expanded={filtersOpen} />
             Filters
             {activeFilterCount > 0 && (
-              <span className="inline-flex items-center justify-center w-4 h-4 text-3xs font-semibold text-accent nm-raised-sm rounded-nm-pill">
+              <span className="inline-flex items-center justify-center w-4 h-4 text-xs font-semibold text-accent nm-raised-sm rounded-nm-pill">
                 {activeFilterCount}
               </span>
             )}
@@ -257,7 +257,7 @@ function TrackerOverviewGrid({ trackers, showHealthIndicators = true }: TrackerO
                 {health === "paused" || health === "paused-user" || health === "unlinked" ? (
                   <span
                     className={clsx(
-                      "font-mono text-3xs uppercase tracking-wider ml-4.5",
+                      "font-mono text-xs uppercase tracking-wider ml-4.5",
                       health === "paused-user" ? "text-warn" : "text-danger"
                     )}
                   >
@@ -274,7 +274,7 @@ function TrackerOverviewGrid({ trackers, showHealthIndicators = true }: TrackerO
                 {/* Row 3: Account age + join date */}
                 {t.joinedAt ? (
                   <span className="font-mono text-xs text-tertiary ml-4.5">
-                    {formatAccountAge(t.joinedAt)} · Joined {formatJoinedDate(t.joinedAt)}
+                    Joined {formatJoinedDate(t.joinedAt)} ({formatAccountAge(t.joinedAt)})
                   </span>
                 ) : (
                   <span className="font-mono text-xs text-tertiary ml-4.5">&nbsp;</span>

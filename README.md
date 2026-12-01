@@ -33,11 +33,11 @@ More screenshots are in the [docs folder](https://github.com/jordanlambrecht/tra
 
 ## Supported trackers
 
-Verified (tested against a live account): Aither, AnimeZ, Anthelion, AvistaZ, Blutopia, C411, CinemaZ, Concertos, DarkPeers, DigitalCore.Club, FearNoPeer, FileList, GazelleGames, HAWKE-UNO, IPTorrents, LST, MyAnonaMouse, Nebulance, OldToons, OnlyEncodes, Orpheus, Phoenix Project, Racing4Everyone, REDacted, ReelFliX, RetroToon World, seedpool, SkipTheCommercials, TorrentLeech, Upload.cx, Yu-Scene.
+Verified (tested against a live account): Aither, AnimeZ, Anthelion, AvistaZ, Blutopia, C411, CarPT, CinemaZ, Concertos, DarkPeers, DigitalCore.Club, FearNoPeer, FileList, GazelleGames, HAWKE-UNO, IPTorrents, Lat-Team, LST, M-Team, MyAnonaMouse, Nebulance, NordicQuality, OldToons, OnlyEncodes, Orpheus, Phoenix Project, Portugas, Racing4Everyone, REDacted, ReelFliX, RetroFlix, RetroToon World, seedpool, SkipTheCommercials, SpeedApp, TorrentLeech, Upload.cx, V3X, Yu-Scene.
 
 Unverified (the adapter exists but has not been tested against a live account): AlphaRatio, AnimeBytes, BroadcasTheNet, Cathode-Ray.Tube, DreadVault, Empornium, ExoticaZ, Great Poster Wall, InfinityHD, Luminarr, MoreThanTV, PassThePopcorn, PrivateHD, Retro Movies Club, RocketHD, SeedCore, TR4KER, Zenith.
 
-Not supported yet: 720pier, AB Torrents, AsianCinema, BeyondHD, Bibliotik, Cinemageddon, HDBits, HD-Torrents, Portugas, Secret Cinema, Sportscult, TV-Vault, UHDBits.
+Not supported yet: 720pier, AB Torrents, AsianCinema, BeyondHD, Bibliotik, Cinemageddon, HDBits, HD-Torrents, Secret Cinema, Sportscult, TV-Vault, UHDBits.
 
 ## Quick Start
 
@@ -76,13 +76,33 @@ To update:
 docker compose pull && docker compose up -d
 ```
 
-The database schema is synced automatically on startup.
+The reviewed migration runner applies the manifest-listed schema changes before the
+server starts. PostgreSQL 18 is supported. Migration failures stop startup; keep a
+database dump from before the upgrade.
+
+### Rollback
+
+To roll back, pin the `tracker-tracker-app` image to a previously verified
+digest or `sha-<commit>` tag, then run:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Rolling back the image does **not** reverse database schema changes. An older
+image that still runs `drizzle-kit push --force` is **not** a safe rollback
+against a newer schema; restore the pre-upgrade database dump instead. Take a
+database dump before upgrading and keep the previous image reference. See
+[Upgrade and Rollback](docs/UPGRADE_AND_ROLLBACK.md) for the full procedure and
+backup v2/v1 compatibility.
 
 Environment variables, volumes, ports, and reverse proxy examples are in [Docker Configuration](https://jordanlambrecht.github.io/tracker-tracker/getting-started/docker-config/). To use an existing Postgres, see [Using an external database](https://jordanlambrecht.github.io/tracker-tracker/getting-started/installation/#using-an-external-database).
 
 ## Locked out?
 
 There is no "forgot password" email. The app container ships a recovery command instead:
+
+Take a database dump before running it. A successful `--apply` also revokes every read-only integration token in the same transaction.
 
 ```bash
 docker exec -it tracker-tracker-app tt-recover --check    # can I recover? writes nothing

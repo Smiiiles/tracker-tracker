@@ -14,6 +14,7 @@ import {
   type BackupPayload,
   decryptBackupPayload,
   type EncryptedBackupEnvelope,
+  normalizeBackupHistory,
   validateBackupJson,
 } from "@/lib/backup"
 import { decrypt, deriveKey, reencrypt } from "@/lib/crypto"
@@ -28,18 +29,22 @@ import {
   clientUptimeBuckets,
   dismissedAlerts,
   downloadClients,
+  integrationTokens,
   notificationDeliveryState,
   notificationTargets,
   prowlarrIndexers,
   prowlarrInstances,
   tagGroupMembers,
   tagGroups,
+  torrentDailyCheckpoints,
+  trackerDailyCheckpoints,
   trackerOutages,
   trackerRoles,
   trackerSnapshots,
   trackers,
 } from "@/lib/db/schema"
 import { errMsg } from "@/lib/error-utils"
+import { normalizeIntegrationIdentityMode } from "@/lib/integration-scopes"
 import {
   BACKUP_PASSWORD_MAX,
   BACKUP_PASSWORD_MISMATCH_ERROR,
@@ -54,6 +59,8 @@ import {
 import { checkLockout, recordFailedAttempt, resetFailedAttempts } from "@/lib/lockout"
 import { log } from "@/lib/logger"
 import { NOTIFY_TOGGLE_KEYS } from "@/lib/notifications/types"
+import { normalizeRecruitmentState, serializeRecruitmentState } from "@/lib/recruitment-state"
+import { acquireRestoreLock, RestoreBusyError } from "@/lib/restore-lock"
 import { ensureSchedulerRunning, stopScheduler } from "@/lib/scheduler"
 import { backfillTrackerCheckpoints } from "@/lib/today"
 import { UNLINKED_RESTORE_ERROR } from "@/lib/tracker-status"
@@ -108,6 +115,7 @@ function backupCiphertexts(payload: BackupPayload, authenticated: boolean): stri
     ...(authenticated
       ? payload.trackers.map((t) => (t as Record<string, unknown>).encryptedMouseholeToken)
       : []),
+    ...payload.trackers.map((t) => (t as Record<string, unknown>).encryptedProfileCookie),
     ...payload.downloadClients.flatMap((c) => [
       (c as Record<string, unknown>).encryptedUsername,
       (c as Record<string, unknown>).encryptedPassword,
@@ -135,6 +143,17 @@ function backupCiphertexts(payload: BackupPayload, authenticated: boolean): stri
 // Used as a probe to prove a key actually opens this backup's ciphertext.
 function firstBackupCiphertext(payload: BackupPayload, authenticated: boolean): string | null {
   return backupCiphertexts(payload, authenticated)[0] ?? null
+}
+
+/**
+ * Zero every derived key still in memory. The normal path runs this in a
+ * finally; the dry run returns before reaching that finally, so it calls this
+ * itself. When the backup and current salts matched, both names point at one
+ * buffer and it is zeroed once.
+ */
+function zeroDerivedKeys(backupKey: Buffer, currentKey: Buffer): void {
+  if (backupKey.length > 0) backupKey.fill(0)
+  if (currentKey !== backupKey && currentKey.length > 0) currentKey.fill(0)
 }
 
 // Attempt to decrypt a field with the backup key and re-encrypt with the current key.
@@ -320,6 +339,11 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
     )
   }
 
+  // v1 carries no delivery or checkpoint history. Keep that distinction for the
+  // response and logs instead of presenting an empty v2 dataset as a faithful
+  // restore of state the source never had.
+  const history = normalizeBackupHistory(payload)
+
   // Step 5: Get current settings for ID
   const [currentSettings] = await db.select().from(appSettings).limit(1)
   if (!currentSettings) {
@@ -424,14 +448,18 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
         // security-audit-ignore: counted as at-risk below; a failure here is the answer, not an error.
       }
     }
-    return NextResponse.json({
+    const body = {
       dryRun: true,
       sameSalt,
       canPassThrough,
       credentialsTotal: ciphertexts.length,
       credentialsRecoverable: recoverable,
       credentialsAtRisk: ciphertexts.length - recoverable,
-    })
+    }
+    // This return skips the finally that zeroes a real restore's keys. Leaving
+    // them live until GC is the same exposure, just harder to see.
+    zeroDerivedKeys(backupKey, currentKey)
+    return NextResponse.json(body)
   }
 
   // Step 7: Stop schedulers (key is zeroed inside stopScheduler)
@@ -460,12 +488,23 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
     trackerOutages: 0,
     dismissedAlerts: 0,
     notificationTargets: 0,
+    notificationDeliveryState: 0,
+    trackerDailyCheckpoints: 0,
+    torrentDailyCheckpoints: 0,
     prowlarrInstances: 0,
   }
 
   try {
     await db.transaction(async (tx) => {
+      // Serialize against every other app instance. Background cycles hold the
+      // shared form; other restores hold the exclusive form. The lock is
+      // transaction-scoped and released on commit or rollback.
+      await acquireRestoreLock(tx)
+
       // Delete all existing data in FK-safe order (children before parents)
+      // Integration tokens are intentionally not backed up; a restore grants no
+      // previously issued token a second life.
+      await tx.delete(integrationTokens)
       await tx.delete(dismissedAlerts)
       // app_liveness is intentionally absent here and from the backup payload:
       // it belongs to the running process, not to the data being restored. See
@@ -475,10 +514,12 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
       await tx.delete(clientSnapshots)
       await tx.delete(trackerSnapshots)
       await tx.delete(trackerRoles)
+      await tx.delete(trackerDailyCheckpoints)
       await tx.delete(tagGroupMembers)
       await tx.delete(tagGroups)
       await tx.delete(notificationDeliveryState)
       await tx.delete(notificationTargets)
+      await tx.delete(torrentDailyCheckpoints)
       await tx.delete(downloadClients)
       await tx.delete(prowlarrIndexers)
       await tx.delete(prowlarrInstances)
@@ -576,13 +617,17 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
           mouseholeToken = null
         }
 
-        // For a slug the registry knows, these three copies come from its entry
-        // and never from the file.
+        if (!isEncrypted && (fields.mouseholeUrl || fields.encryptedMouseholeToken)) {
+          mouseholeCleared++
+        }
+
+        // The token is sent wherever these three point, so a slug the registry
+        // knows takes them from its entry and never from the file.
         const entry = registryEntryFor({
           registrySlug: (fields.registrySlug as string | null) ?? null,
         })
-        // Backups predate the write-time strip and carry whatever was
-        // stored then, so a restore is a write path like any other.
+        // Backups predate the write-time strip and carry whatever was stored
+        // then, so a restore is a write path like any other.
         const fileBaseUrl = stripTrailingSlash((fields.baseUrl as string).trim())
         const endpoint = entry
           ? { baseUrl: entry.url, apiPath: entry.apiPath, platformType: entry.platform }
@@ -595,8 +640,20 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
               ),
               platformType: fields.platformType as string | undefined,
             }
-        if (!isEncrypted && (fields.mouseholeUrl || fields.encryptedMouseholeToken)) {
-          mouseholeCleared++
+        // The profile-reading session cookie, same null-or-ciphertext rule.
+        let profileCookie: string | null
+        if (canPassThrough) {
+          profileCookie = (fields.encryptedProfileCookie as string) || null
+        } else if (canReencrypt) {
+          profileCookie =
+            reencryptField(
+              (fields.encryptedProfileCookie as string | null | undefined) ?? "",
+              backupKey,
+              currentKey,
+              `tracker '${fields.name}' profileCookie`
+            ) || null
+        } else {
+          profileCookie = null
         }
 
         // The export selects the whole tracker row minus five runtime fields, so
@@ -634,6 +691,8 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
             // address, so only an authenticated file may pair it with the token.
             mouseholeUrl: isEncrypted ? ((fields.mouseholeUrl as string | null) ?? null) : null,
             encryptedMouseholeToken: isEncrypted ? mouseholeToken : null,
+            profileReadingEnabled: Boolean(fields.profileReadingEnabled),
+            encryptedProfileCookie: profileCookie,
             avatarData: (fields.avatarData as string | null) ?? null,
             avatarMimeType: (fields.avatarMimeType as string | null) ?? null,
             avatarCachedAt: fields.avatarCachedAt
@@ -647,6 +706,14 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
             sortOrder: (fields.sortOrder as number | null) ?? null,
             joinedAt: (fields.joinedAt as string | null) ?? null,
             lastAccessAt: (fields.lastAccessAt as string | null) ?? null,
+            lastAccessSource:
+              fields.lastAccessSource === "detected" || fields.lastAccessSource === "manual"
+                ? fields.lastAccessSource
+                : null,
+            lastAccessField: (fields.lastAccessField as string | null) ?? null,
+            lastAccessUpdatedAt: fields.lastAccessUpdatedAt
+              ? new Date(fields.lastAccessUpdatedAt as string)
+              : null,
             profileUrl: (fields.profileUrl as string | null) ?? null,
             ...prowlarrPinFields(fields, prowlarrIdMap),
             createdAt: new Date(fields.createdAt as string),
@@ -983,9 +1050,10 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
       }
 
       // Insert notificationTargets with config re-encryption (optional, absent in older backups)
+      const notificationTargetIdMap = new Map<number, number>()
       if (Array.isArray(payload.notificationTargets) && payload.notificationTargets.length > 0) {
         for (const nt of payload.notificationTargets) {
-          const { id: _id, ...fields } = nt as Record<string, unknown> & { id: number }
+          const { id: oldTargetId, ...fields } = nt as Record<string, unknown> & { id: number }
 
           let encryptedConfig: string
           if (canPassThrough) {
@@ -1008,26 +1076,119 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
             NOTIFY_TOGGLE_KEYS.map((key) => [key, (fields[key] as boolean) ?? false])
           ) as Record<(typeof NOTIFY_TOGGLE_KEYS)[number], boolean>
 
-          await tx.insert(notificationTargets).values({
-            name: fields.name as string,
-            type: fields.type as string,
-            enabled: configCleared ? false : (fields.enabled as boolean),
-            encryptedConfig,
-            ...toggles,
-            thresholds: (fields.thresholds as Record<string, unknown> | null) ?? null,
-            includeTrackerName: (fields.includeTrackerName as boolean) ?? true,
-            // The new ids of the scoped trackers; one the backup lacks is dropped
-            scope: Array.isArray(fields.scope)
-              ? fields.scope.flatMap((id) => trackerIdMap.get(id as number) ?? [])
-              : ((fields.scope as number[] | null) ?? null),
-            lastDeliveryError: configCleared
-              ? "Config cleared during restore. Re-enter and re-enable"
-              : null,
-            createdAt: new Date(fields.createdAt as string),
-            updatedAt: new Date(fields.updatedAt as string),
-          })
+          // Scope holds source tracker ids. Restoring the array verbatim would
+          // point the target at unrelated trackers after id remapping. v2
+          // validation has already proved every entry exists; v1 keeps the
+          // historical best-effort drop for stale ids.
+          const sourceScope = Array.isArray(fields.scope) ? (fields.scope as number[]) : null
+          const restoredScope = sourceScope
+            ? sourceScope
+                .map((oldTrackerId) => trackerIdMap.get(oldTrackerId))
+                .filter((id): id is number => id !== undefined)
+            : null
+
+          const [insertedTarget] = await tx
+            .insert(notificationTargets)
+            .values({
+              name: fields.name as string,
+              type: fields.type as string,
+              enabled: configCleared ? false : (fields.enabled as boolean),
+              encryptedConfig,
+              ...toggles,
+              thresholds: (fields.thresholds as Record<string, unknown> | null) ?? null,
+              includeTrackerName: (fields.includeTrackerName as boolean) ?? true,
+              scope: restoredScope,
+              lastDeliveryError: configCleared
+                ? "Config cleared during restore. Re-enter and re-enable"
+                : null,
+              createdAt: new Date(fields.createdAt as string),
+              updatedAt: new Date(fields.updatedAt as string),
+            })
+            .returning({ id: notificationTargets.id })
+          notificationTargetIdMap.set(oldTargetId, insertedTarget.id)
           restored.notificationTargets++
         }
+      }
+
+      // Notification delivery state (v2). Durable cooldown history, not an
+      // in-flight lease: lastNotifiedAt and snoozedUntil are restored as they
+      // were. Rows whose target/tracker did not survive are counted, matching
+      // the historical child-row behavior; v2 validation rejects those before
+      // the transaction.
+      if (history.notificationDeliveryState && history.notificationDeliveryState.length > 0) {
+        const deliveryRows: Record<string, unknown>[] = []
+        for (const state of history.notificationDeliveryState) {
+          const fields = state as Record<string, unknown>
+          const newTargetId = notificationTargetIdMap.get(fields.targetId as number)
+          const oldTrackerId =
+            fields.trackerId === null || fields.trackerId === undefined
+              ? null
+              : (fields.trackerId as number)
+          const newTrackerId = oldTrackerId === null ? null : trackerIdMap.get(oldTrackerId)
+          if (!newTargetId || (oldTrackerId !== null && newTrackerId === undefined)) {
+            orphanedRecordsSkipped++
+            continue
+          }
+          deliveryRows.push({
+            targetId: newTargetId,
+            trackerId: newTrackerId ?? null,
+            eventType: fields.eventType as string,
+            lastNotifiedAt: new Date(fields.lastNotifiedAt as string),
+            snoozedUntil: fields.snoozedUntil ? new Date(fields.snoozedUntil as string) : null,
+          })
+        }
+        await batchInsert(tx, notificationDeliveryState, deliveryRows)
+        restored.notificationDeliveryState = deliveryRows.length
+      }
+
+      // Tracker daily checkpoints (v2). checkpointDate is a PostgreSQL date and
+      // stays a YYYY-MM-DD string; the byte totals round-trip as BigInt.
+      if (history.trackerDailyCheckpoints && history.trackerDailyCheckpoints.length > 0) {
+        const checkpointRows: Record<string, unknown>[] = []
+        for (const checkpoint of history.trackerDailyCheckpoints) {
+          const fields = checkpoint as Record<string, unknown>
+          const newTrackerId = trackerIdMap.get(fields.trackerId as number)
+          if (!newTrackerId) {
+            orphanedRecordsSkipped++
+            continue
+          }
+          checkpointRows.push({
+            trackerId: newTrackerId,
+            checkpointDate: fields.checkpointDate as string,
+            uploadedBytesEnd: BigInt(fields.uploadedBytesEnd as string),
+            downloadedBytesEnd: BigInt(fields.downloadedBytesEnd as string),
+            bufferBytesEnd: fields.bufferBytesEnd ? BigInt(fields.bufferBytesEnd as string) : null,
+            ratioEnd: (fields.ratioEnd as number | null) ?? null,
+            seedbonusEnd: (fields.seedbonusEnd as number | null) ?? null,
+            snapshotCount: (fields.snapshotCount as number) ?? 0,
+          })
+        }
+        await batchInsert(tx, trackerDailyCheckpoints, checkpointRows)
+        restored.trackerDailyCheckpoints = checkpointRows.length
+      }
+
+      // Torrent daily checkpoints (v2). Keyed by the remapped client id and the
+      // torrent hash; the checkpoint date is the day's start baseline.
+      if (history.torrentDailyCheckpoints && history.torrentDailyCheckpoints.length > 0) {
+        const checkpointRows: Record<string, unknown>[] = []
+        for (const checkpoint of history.torrentDailyCheckpoints) {
+          const fields = checkpoint as Record<string, unknown>
+          const newClientId = clientIdMap.get(fields.clientId as number)
+          if (!newClientId) {
+            orphanedRecordsSkipped++
+            continue
+          }
+          checkpointRows.push({
+            clientId: newClientId,
+            hash: fields.hash as string,
+            name: fields.name as string,
+            checkpointDate: fields.checkpointDate as string,
+            uploadedStart: BigInt(fields.uploadedStart as string),
+            downloadedStart: BigInt(fields.downloadedStart as string),
+          })
+        }
+        await batchInsert(tx, torrentDailyCheckpoints, checkpointRows)
+        restored.torrentDailyCheckpoints = checkpointRows.length
       }
 
       // Re-encrypt proxy password if possible
@@ -1132,6 +1293,78 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
       }
 
       // Update appSettings in place. Never delete + re-insert.
+      const rawDigestTargetIds = payload.settings.digestTargetIds as string | null
+      let restoredDigestTargetIds: string | null = null
+      if (rawDigestTargetIds) {
+        try {
+          const parsed = JSON.parse(rawDigestTargetIds) as unknown
+          if (Array.isArray(parsed)) {
+            const mapped = parsed
+              .map((id) => (typeof id === "number" ? notificationTargetIdMap.get(id) : undefined))
+              .filter((id): id is number => id !== undefined)
+            restoredDigestTargetIds = mapped.length > 0 ? JSON.stringify(mapped) : null
+          }
+        } catch (err) {
+          log.warn(
+            { event: "restore_digest_targets_invalid", error: errMsg(err) },
+            "Discarding invalid digest target selection"
+          )
+          restoredDigestTargetIds = null
+        }
+      }
+
+      let restoredDigestState: string | null = null
+      if (payload.settings.digestState) {
+        try {
+          const parsed = JSON.parse(payload.settings.digestState as string) as Record<
+            string,
+            unknown
+          >
+          const mapped: Record<string, unknown> = {}
+          for (const [oldId, value] of Object.entries(parsed)) {
+            const newId = notificationTargetIdMap.get(Number(oldId))
+            if (newId !== undefined) mapped[String(newId)] = value
+          }
+          restoredDigestState = Object.keys(mapped).length > 0 ? JSON.stringify(mapped) : null
+        } catch (err) {
+          log.warn(
+            { event: "restore_digest_state_invalid", error: errMsg(err) },
+            "Discarding invalid digest state"
+          )
+          restoredDigestState = null
+        }
+      }
+
+      let restoredRankGoals: string | null = null
+      if (payload.settings.rankGoals) {
+        try {
+          const parsed = JSON.parse(payload.settings.rankGoals as string) as Record<
+            string,
+            { targetRank?: unknown }
+          >
+          const mapped: Record<string, { targetRank: string }> = {}
+          for (const [oldTrackerId, goal] of Object.entries(parsed)) {
+            const newTrackerId = trackerIdMap.get(Number(oldTrackerId))
+            if (newTrackerId === undefined) continue
+            if (
+              goal &&
+              typeof goal === "object" &&
+              typeof goal.targetRank === "string" &&
+              goal.targetRank.trim()
+            ) {
+              mapped[String(newTrackerId)] = { targetRank: goal.targetRank.trim() }
+            }
+          }
+          restoredRankGoals = Object.keys(mapped).length > 0 ? JSON.stringify(mapped) : null
+        } catch (err) {
+          log.warn(
+            { event: "restore_rank_goals_invalid", error: errMsg(err) },
+            "Discarding invalid rank goals"
+          )
+          restoredRankGoals = null
+        }
+      }
+
       await tx
         .update(appSettings)
         .set({
@@ -1175,12 +1408,32 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
           encryptedImgbbApiKey,
           draftQuicklinks: (payload.settings.draftQuicklinks as string | null) ?? null,
           dashboardSettings: (payload.settings.dashboardSettings as string | null) ?? null,
+          rankGoals: restoredRankGoals,
+          recruitmentState: payload.settings.recruitmentState
+            ? serializeRecruitmentState(
+                normalizeRecruitmentState(payload.settings.recruitmentState)
+              )
+            : null,
+          digestEnabled: (payload.settings.digestEnabled as boolean) ?? false,
+          digestTime: (payload.settings.digestTime as string | null) ?? "09:00",
+          digestTimezone: (payload.settings.digestTimezone as string | null) ?? "UTC",
+          digestEmptyBehavior: (payload.settings.digestEmptyBehavior as string | null) ?? "skip",
+          digestTargetIds: restoredDigestTargetIds,
+          digestState: restoredDigestState,
+          quietHoursEnabled: (payload.settings.quietHoursEnabled as boolean) ?? false,
+          quietHoursStart: (payload.settings.quietHoursStart as string | null) ?? "22:00",
+          quietHoursEnd: (payload.settings.quietHoursEnd as string | null) ?? "07:00",
+          quietHoursTimezone: (payload.settings.quietHoursTimezone as string | null) ?? "UTC",
+          quietHoursCriticalBypass: (payload.settings.quietHoursCriticalBypass as boolean) ?? false,
           // Restored because this .set() names its columns and an omitted one keeps
           // the restoring install's value, off on a fresh install. Vault credentials
           // restore intact either way, but a sheet showing storage off reads as lost
           // passkeys. Backups predating this column restore as off, the fail-closed
           // default.
           credentialVaultEnabled: (payload.settings.credentialVaultEnabled as boolean) ?? false,
+          integrationIdentityMode: normalizeIntegrationIdentityMode(
+            payload.settings.integrationIdentityMode
+          ),
           // passwordHash: never updated from backup
           // encryptionSalt: never updated from backup
           encryptedSchedulerKey: null,
@@ -1188,6 +1441,20 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
         .where(eq(appSettings.id, currentSettingsId))
     })
   } catch (err) {
+    // A restore that could not get the cross-process lock never touched data.
+    // Report it as contention, not corruption, and put the scheduler back.
+    if (err instanceof RestoreBusyError) {
+      log.warn(
+        { event: "restore_busy", fileNameHash: hashFileName(fileName) },
+        "Restore skipped because a background cycle or another restore holds the lock"
+      )
+      ensureSchedulerRunning(auth.encryptionKey)
+      return NextResponse.json(
+        { error: "Backup restore is temporarily unavailable. Try again shortly." },
+        { status: 503 }
+      )
+    }
+
     log.error(
       {
         event: "restore_failed",
@@ -1202,8 +1469,7 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
 
     return NextResponse.json({ error: "Backup restore failed" }, { status: 500 })
   } finally {
-    if (backupKey.length > 0) backupKey.fill(0)
-    if (currentKey !== backupKey && currentKey.length > 0) currentKey.fill(0)
+    zeroDerivedKeys(backupKey, currentKey)
   }
 
   // The boot-time backfill ran long before these rows existed, so a tracker from
@@ -1253,6 +1519,14 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
     )
   }
 
+  const historyStatus = {
+    version: history.version,
+    notificationDeliveryState:
+      history.notificationDeliveryState === null ? "unavailable" : "restored",
+    trackerDailyCheckpoints: history.trackerDailyCheckpoints === null ? "unavailable" : "restored",
+    torrentDailyCheckpoints: history.torrentDailyCheckpoints === null ? "unavailable" : "restored",
+  }
+
   log.info(
     {
       event: "restore_completed",
@@ -1264,6 +1538,7 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
       totpDisabledOnRestore,
       orphanedRecordsSkipped,
       restored,
+      history: historyStatus,
     },
     "Restore operation completed successfully"
   )
@@ -1271,6 +1546,8 @@ async function runRestore(request: Request, auth: { encryptionKey: string }) {
   return NextResponse.json({
     success: true,
     restored,
+    history: historyStatus,
+    legacyHistoryUnavailable: history.version === 1,
     tokensPreserved,
     tokensCleared,
     clientCredentialsCleared,

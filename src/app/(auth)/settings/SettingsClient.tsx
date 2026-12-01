@@ -15,6 +15,7 @@ import { BackupsSection } from "@/components/settings/BackupsSection"
 import { CredentialVaultSection } from "@/components/settings/CredentialVaultSection"
 import { DangerZoneSection } from "@/components/settings/DangerZoneSection"
 import { DataSection } from "@/components/settings/DataSection"
+import { DigestSection } from "@/components/settings/DigestSection"
 import { EventsSection } from "@/components/settings/EventsSection"
 import { ImageHostingSection } from "@/components/settings/ImageHostingSection"
 import { PrivacySection } from "@/components/settings/PrivacySection"
@@ -63,6 +64,18 @@ export interface SettingsData {
   hasOeimgKey: boolean
   hasImgbbKey: boolean
   credentialVaultEnabled: boolean
+  integrationIdentityMode: "none" | "trackers" | "full"
+  rankGoals: string | null
+  digestEnabled: boolean
+  digestTime: string
+  digestTimezone: string
+  digestEmptyBehavior: string
+  digestTargetIds: string | null
+  quietHoursEnabled: boolean
+  quietHoursStart: string
+  quietHoursEnd: string
+  quietHoursTimezone: string
+  quietHoursCriticalBypass: boolean
 }
 
 export interface SettingsClientProps {
@@ -79,15 +92,17 @@ export function SettingsClient({
   const [activeTab, setActiveTab] = useState<SettingsTab>("general")
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col gap-10 pb-16">
+    <div data-settings-page className="flex w-full flex-col gap-10 pb-16">
       <div className="flex flex-col gap-6">
         <H1>Settings</H1>
-        <TabBar tabs={SETTINGS_TABS} activeTab={activeTab} onChange={setActiveTab} />
+        <TabBar tabs={SETTINGS_TABS} activeTab={activeTab} onChange={setActiveTab} wrap />
       </div>
 
       {activeTab === "general" && (
-        <>
-          <AccountSection initialUsername={initialSettings.username ?? ""} />
+        <div className="grid grid-cols-1 gap-10 xl:grid-cols-2 xl:items-start">
+          <div className="xl:col-span-2">
+            <AccountSection initialUsername={initialSettings.username ?? ""} />
+          </div>
 
           <TwoFactorSection />
 
@@ -107,34 +122,41 @@ export function SettingsClient({
               imgbb: initialSettings.hasImgbbKey,
             }}
           />
+          <div className="xl:col-span-2">
+            <SecurityPoliciesSection
+              initialLockout={{
+                enabled: initialSettings.lockoutEnabled,
+                threshold: initialSettings.lockoutThreshold,
+                durationMinutes: initialSettings.lockoutDurationMinutes,
+              }}
+              initialSnapshotRetentionDays={initialSettings.snapshotRetentionDays}
+              initialSessionTimeoutMinutes={initialSettings.sessionTimeoutMinutes}
+              databaseSize={databaseSize}
+            />
+          </div>
 
-          <SecurityPoliciesSection
-            initialLockout={{
-              enabled: initialSettings.lockoutEnabled,
-              threshold: initialSettings.lockoutThreshold,
-              durationMinutes: initialSettings.lockoutDurationMinutes,
-            }}
-            initialSnapshotRetentionDays={initialSettings.snapshotRetentionDays}
-            initialSessionTimeoutMinutes={initialSettings.sessionTimeoutMinutes}
-            databaseSize={databaseSize}
-          />
+          <div className="xl:col-span-2">
+            <ProxySection
+              initialProxy={{
+                enabled: initialSettings.proxyEnabled,
+                type: initialSettings.proxyType || "socks5",
+                host: initialSettings.proxyHost ?? "",
+                port: initialSettings.proxyPort ?? 1080,
+                username: initialSettings.proxyUsername ?? "",
+                hasPassword: initialSettings.hasProxyPassword,
+              }}
+              trackers={initialProxyTrackers}
+            />
+          </div>
 
-          <ProxySection
-            initialProxy={{
-              enabled: initialSettings.proxyEnabled,
-              type: initialSettings.proxyType || "socks5",
-              host: initialSettings.proxyHost ?? "",
-              port: initialSettings.proxyPort ?? 1080,
-              username: initialSettings.proxyUsername ?? "",
-              hasPassword: initialSettings.hasProxyPassword,
-            }}
-            trackers={initialProxyTrackers}
-          />
+          <div className="xl:col-span-2">
+            <ProwlarrSection />
+          </div>
 
-          <ProwlarrSection />
-
-          <DangerZoneSection />
-        </>
+          <div className="xl:col-span-2">
+            <DangerZoneSection />
+          </div>
+        </div>
       )}
 
       {activeTab === "clients" && (
@@ -148,7 +170,25 @@ export function SettingsClient({
         </>
       )}
 
-      {activeTab === "notifications" && <NotificationTargets />}
+      {activeTab === "notifications" && (
+        <>
+          <NotificationTargets />
+          <DigestSection
+            initialConfig={{
+              enabled: initialSettings.digestEnabled,
+              time: initialSettings.digestTime,
+              timezone: initialSettings.digestTimezone,
+              emptyBehavior: initialSettings.digestEmptyBehavior,
+              targetIds: initialSettings.digestTargetIds,
+              quietEnabled: initialSettings.quietHoursEnabled,
+              quietStart: initialSettings.quietHoursStart,
+              quietEnd: initialSettings.quietHoursEnd,
+              quietTimezone: initialSettings.quietHoursTimezone,
+              quietCriticalBypass: initialSettings.quietHoursCriticalBypass,
+            }}
+          />
+        </>
+      )}
 
       {activeTab === "backups" && (
         <BackupsSection

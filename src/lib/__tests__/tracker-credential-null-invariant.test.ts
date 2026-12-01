@@ -35,6 +35,7 @@ vi.mock("@/lib/db/schema", () => ({
   trackerSnapshots: {},
   trackerRoles: {},
   downloadClients: {},
+  integrationTokens: { __table: "integration_tokens" },
   prowlarrIndexers: {},
   prowlarrInstances: {},
   notificationTargets: {},
@@ -73,7 +74,7 @@ vi.mock("@/lib/api-helpers", async (importOriginal) => {
 import { POST as LockdownPOST } from "@/app/api/settings/lockdown/route"
 import { clearSession, verifyPassword } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { downloadClients, prowlarrInstances, trackers } from "@/lib/db/schema"
+import { downloadClients, integrationTokens, prowlarrInstances, trackers } from "@/lib/db/schema"
 import { scrubAndDeleteAll } from "@/lib/nuke"
 import { stopScheduler } from "@/lib/scheduler"
 import { clearSchedulerKey } from "@/lib/scheduler-key-store"
@@ -244,5 +245,20 @@ describe("emergency lockdown with a wrong master password", () => {
     // Polling stops outside the transaction, so it is checked on its own.
     expect(stopScheduler).not.toHaveBeenCalled()
     expect(clearSchedulerKey).not.toHaveBeenCalled()
+  })
+})
+
+describe("integration tokens are revoked by destructive lifecycle paths", () => {
+  it("emergency lockdown deletes every integration token", async () => {
+    const response = await LockdownPOST(
+      new Request("http://localhost/api/settings/lockdown", { method: "POST" })
+    )
+    expect(response.status).toBe(200)
+    expect(ops).toContainEqual({ kind: "delete", table: integrationTokens })
+  })
+
+  it("nuke deletes every integration token", async () => {
+    await scrubAndDeleteAll()
+    expect(ops).toContainEqual({ kind: "delete", table: integrationTokens })
   })
 })

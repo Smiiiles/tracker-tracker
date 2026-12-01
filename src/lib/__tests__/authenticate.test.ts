@@ -116,7 +116,7 @@ async function mintValidToken(
 /** Build a JWE whose exp claim is already in the past. */
 async function mintExpiredToken(encryptionKey: string): Promise<string> {
   const pastEpoch = Math.floor(Date.now() / 1000) - 3600 // 1 hour ago
-  return new EncryptJWT({ ek: encryptionKey })
+  return new EncryptJWT({ ek: encryptionKey, fp: FP })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
     .setIssuedAt()
     .setExpirationTime(pastEpoch)
@@ -213,6 +213,22 @@ describe("authenticate() with real JWE crypto", () => {
       expect(bodyStr).not.toMatch(/compact/i)
       expect(bodyStr).not.toMatch(/invalid/i)
     }
+  })
+
+  it("should return 401 for a session minted before the current password or salt", async () => {
+    const stale = await new EncryptJWT({ ek: "ab".repeat(32), fp: "fingerprint-from-an-older-row" })
+      .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .encrypt(deriveKey(TEST_SECRET))
+    setCookie(SESSION_COOKIE, stale)
+
+    const result = await authenticate()
+
+    expect(result).toHaveProperty("status")
+    const { status, body } = await readResponse(result as Response)
+    expect(status).toBe(401)
+    expect(body).toEqual({ error: "Your session is out of date. Sign in again." })
   })
 
   it("should return 401 when JWE was encrypted with a different secret", async () => {

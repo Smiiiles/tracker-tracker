@@ -15,8 +15,19 @@ import { db } from "@/lib/db"
 import { notificationTargets } from "@/lib/db/schema"
 import { log } from "@/lib/logger"
 import { decryptNotificationConfig } from "@/lib/notifications/decrypt"
-import { deliverDiscordWebhook } from "@/lib/notifications/deliver"
-import { type DiscordConfig, isDiscordConfig } from "@/lib/notifications/types"
+import {
+  deliverDiscordWebhook,
+  deliverNtfyMessage,
+  deliverTelegramMessage,
+} from "@/lib/notifications/deliver"
+import {
+  type DiscordConfig,
+  isDiscordConfig,
+  isNtfyConfig,
+  isTelegramConfig,
+  type NtfyConfig,
+  type TelegramConfig,
+} from "@/lib/notifications/types"
 
 export async function POST(_req: Request, { params }: RouteContext) {
   const auth = await authenticate()
@@ -39,16 +50,21 @@ export async function POST(_req: Request, { params }: RouteContext) {
   const target = rows[0]
   const key = decodeKey(auth)
 
-  let config: DiscordConfig
+  let config: DiscordConfig | TelegramConfig | NtfyConfig
   try {
     const raw = decryptNotificationConfig(target, key)
-    if (!isDiscordConfig(raw)) {
+    if (target.type === "discord" && isDiscordConfig(raw)) {
+      config = raw
+    } else if (target.type === "telegram" && isTelegramConfig(raw)) {
+      config = raw
+    } else if (target.type === "ntfy" && isNtfyConfig(raw)) {
+      config = raw
+    } else {
       return NextResponse.json(
-        { error: "Stored webhook URL can't be read. Enter it again in this target's settings" },
+        { error: "Stored settings can't be read. Enter them again in this target's settings" },
         { status: 422 }
       )
     }
-    config = raw
   } catch {
     log.error(
       { route: "POST /api/notifications/[id]/test", targetId: id },
@@ -67,7 +83,22 @@ export async function POST(_req: Request, { params }: RouteContext) {
     timestamp: new Date().toISOString(),
   }
 
-  const result = await deliverDiscordWebhook(target.id, config.webhookUrl, [testEmbed])
+  const result =
+    target.type === "telegram"
+      ? await deliverTelegramMessage(
+          target.id,
+          (config as TelegramConfig).botToken,
+          (config as TelegramConfig).chatId,
+          "Test Notification\n\nThis is a test from Tracker Tracker. If you see this, Telegram delivery is working."
+        )
+      : target.type === "ntfy"
+        ? await deliverNtfyMessage(
+            target.id,
+            config as NtfyConfig,
+            "Test Notification",
+            "This is a test from Tracker Tracker. If you see this, ntfy delivery is working."
+          )
+        : await deliverDiscordWebhook(target.id, (config as DiscordConfig).webhookUrl, [testEmbed])
 
   if (result.success) {
     await db

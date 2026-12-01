@@ -9,10 +9,11 @@
 import { InfinitySign } from "@icons"
 import clsx from "clsx"
 import type { HTMLAttributes, ReactNode } from "react"
-import { CHART_THEME } from "@/components/charts/lib/theme"
+import { DeadlineRing } from "@/components/ui/DeadlineRing"
+import { TriangleWarningIcon } from "@/components/ui/Icons"
 import { InfoTip } from "@/components/ui/InfoTip"
 import { Tooltip } from "@/components/ui/Tooltip"
-import { hexToRgba } from "@/lib/color-utils"
+import { calendarDayNumber, dateFromCalendarDay } from "@/lib/login-deadline"
 
 // ---------------------------------------------------------------------------
 //  types
@@ -56,6 +57,7 @@ interface StatCardBasicProps extends StatCardBase {
   subtitle?: string
   trend?: TrendDirection
   tooltip?: string
+  valueColor?: string
 }
 
 interface StatCardStackedProps extends StatCardBase {
@@ -72,6 +74,8 @@ interface StatCardRingProps extends StatCardBase {
   title?: string
   lastAccessAt: string
   loginIntervalDays: number
+  /** A quiet line under the countdown, i.e. the two dates a tracker keeps. */
+  note?: string
   tooltip?: string
 }
 
@@ -97,9 +101,8 @@ type StatCardProps =
 // ---------------------------------------------------------------------------
 
 function Shell({
-  accentColor,
-  accentOverride,
   alert,
+  accentColor,
   children,
   className,
   style,
@@ -112,21 +115,17 @@ function Shell({
   center?: boolean
 }) {
   const alertColor =
-    alert === "danger" ? CHART_THEME.danger : alert === "warn" ? CHART_THEME.warn : null
-  const glowColor = alertColor ?? accentOverride ?? accentColor
+    alert === "danger" ? "var(--color-danger)" : alert === "warn" ? "var(--color-warn)" : null
   return (
     <div
       className={clsx(
-        "bg-raised p-5 flex flex-col gap-2 nm-raised-sm rounded-nm-lg overflow-visible relative",
+        "bg-raised p-4 flex flex-col gap-2 border border-t-2 border-border rounded-nm-lg overflow-visible relative",
         center && "items-center gap-3",
         className
       )}
       style={{
-        filter: glowColor
-          ? `drop-shadow(0 0 14px ${hexToRgba(glowColor, alertColor ? 0.18 : 0.09)})`
-          : undefined,
-        outline: alertColor ? `1px solid ${hexToRgba(alertColor, 0.25)}` : undefined,
-        outlineOffset: "-1px",
+        borderColor: alertColor ?? undefined,
+        borderTopColor: alertColor ?? accentColor ?? "var(--color-border)",
         ...style,
       }}
       {...rest}
@@ -154,12 +153,12 @@ function Header({
   alertReason?: string
 }) {
   const alertColor =
-    alert === "danger" ? CHART_THEME.danger : alert === "warn" ? CHART_THEME.warn : null
+    alert === "danger" ? "var(--color-danger)" : alert === "warn" ? "var(--color-warn)" : null
 
   return (
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2">
-        <p className="text-xs font-sans font-medium text-tertiary uppercase tracking-wider">
+        <p className="font-cond text-4xs font-semibold text-tertiary uppercase tracking-[0.14em]">
           {label}
         </p>
         {tooltip && (
@@ -173,11 +172,11 @@ function Header({
           <Tooltip content={<span className="w-52 block">{alertReason}</span>}>
             <button
               type="button"
-              className="help-icon hover:opacity-80 transition-opacity outline-none"
+              className="help-icon flex h-6 w-6 items-center justify-center outline-none transition-opacity hover:opacity-80"
               style={{ color: alertColor }}
               aria-label={`Alert: ${alertReason}`}
             >
-              !
+              <TriangleWarningIcon width="10" height="10" />
             </button>
           </Tooltip>
         )}
@@ -196,9 +195,9 @@ function Header({
 // ---------------------------------------------------------------------------
 
 const trendConfig: Record<TrendDirection, { symbol: string; colorClass: string; label: string }> = {
-  up: { symbol: "▲", colorClass: "text-success", label: "Trending up" },
-  down: { symbol: "▼", colorClass: "text-danger", label: "Trending down" },
-  flat: { symbol: "—", colorClass: "text-secondary", label: "No change" },
+  up: { symbol: "+", colorClass: "text-success", label: "Trending up" },
+  down: { symbol: "−", colorClass: "text-danger", label: "Trending down" },
+  flat: { symbol: "·", colorClass: "text-secondary", label: "No change" },
 }
 
 function BasicContent({
@@ -207,18 +206,23 @@ function BasicContent({
   trend,
   subtitle,
   subValue,
+  valueColor,
 }: {
   value: string | number
   unit?: string
   trend?: TrendDirection
   subtitle?: string
   subValue?: string
+  valueColor?: string
 }) {
   const trendInfo = trend ? trendConfig[trend] : null
   return (
     <>
       <div className="flex items-end gap-2">
-        <span className="font-mono text-2xl font-semibold text-primary leading-none">
+        <span
+          className="font-mono text-2xl font-semibold text-primary leading-none"
+          style={valueColor ? { color: valueColor } : undefined}
+        >
           {value === "∞" ? <InfinitySign /> : value}
         </span>
         {unit && (
@@ -316,32 +320,55 @@ function StackedContent({
 // ---------------------------------------------------------------------------
 
 function getDeadlineColor(progress: number, accent: string): string {
-  if (progress > 0.8) return CHART_THEME.danger
-  if (progress > 0.5) return CHART_THEME.warn
+  if (progress > 0.8) return "var(--color-danger)"
+  if (progress > 0.5) return "var(--color-warn)"
   return accent
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
 interface RingWindow {
-  startMs: number
   deadlineMs: number
+  progress: number
+  /** Whole calendar days for the login ring; null on the absolute deadline ring. */
+  loginDaysLeft: number | null
+  loginDaysOverdue: number | null
 }
 
-/** Both ring shapes reduce to a start and a deadline; null when the date does not parse. */
+/**
+ * Both ring shapes reduce to a start, a deadline and a progress fraction.
+ *
+ * The login ring counts whole calendar days in the browser's timezone, so a
+ * login today shows the full interval instead of one day less. The absolute
+ * deadline ring keeps elapsed-time progress over its window.
+ */
 function ringWindow(props: StatCardRingProps | StatCardDeadlineProps): RingWindow | null {
   if (props.type === "ring") {
-    const startMs = new Date(props.lastAccessAt).getTime()
-    if (Number.isNaN(startMs)) return null
-    return { startMs, deadlineMs: startMs + props.loginIntervalDays * DAY_MS }
+    const startDay = calendarDayNumber(props.lastAccessAt)
+    const today = calendarDayNumber(new Date())
+    if (startDay === null || today === null) return null
+    const interval = Number.isFinite(props.loginIntervalDays)
+      ? Math.trunc(props.loginIntervalDays)
+      : 0
+    const dueDay = startDay + interval
+    const daysLeft = dueDay - today
+    const elapsed = today - startDay
+    return {
+      deadlineMs: dateFromCalendarDay(dueDay).getTime(),
+      progress: interval > 0 ? Math.min(Math.max(elapsed / interval, 0), 1) : 1,
+      loginDaysLeft: Math.max(0, daysLeft),
+      loginDaysOverdue: today > dueDay ? today - dueDay : null,
+    }
   }
   const deadlineMs = new Date(props.deadlineAt).getTime()
   if (Number.isNaN(deadlineMs)) return null
-  return { startMs: deadlineMs - props.windowDays * DAY_MS, deadlineMs }
-}
-
-function ringProgress({ startMs, deadlineMs }: RingWindow): number {
-  return Math.min(Math.max((Date.now() - startMs) / (deadlineMs - startMs), 0), 1)
+  const startMs = deadlineMs - props.windowDays * DAY_MS
+  return {
+    deadlineMs,
+    progress: Math.min(Math.max((Date.now() - startMs) / (deadlineMs - startMs), 0), 1),
+    loginDaysLeft: null,
+    loginDaysOverdue: null,
+  }
 }
 
 // A login deadline is a task the user is late for; an API key's expiry is a
@@ -358,27 +385,31 @@ const PAST_DEADLINE_COPY = {
 } as const
 
 function RingContent({
-  startMs,
   deadlineMs,
+  progress,
+  loginDaysLeft,
+  loginDaysOverdue,
   accentColor,
   variant,
+  note,
 }: RingWindow & {
   accentColor: string
   variant: "ring" | "deadline"
+  note?: string
 }) {
   const now = Date.now()
   const remainingMs = deadlineMs - now
-  const progress = ringProgress({ startMs, deadlineMs })
+  const isOverdue = variant === "ring" ? loginDaysOverdue !== null : remainingMs <= 0
+  const overdueDays =
+    variant === "ring"
+      ? (loginDaysOverdue ?? 0)
+      : isOverdue
+        ? Math.ceil(Math.abs(remainingMs) / DAY_MS)
+        : 0
   const color = getDeadlineColor(progress, accentColor)
-  const isOverdue = remainingMs <= 0
-  const overdueDays = isOverdue ? Math.ceil(Math.abs(remainingMs) / (1000 * 60 * 60 * 24)) : 0
 
   const size = 80
   const strokeWidth = 6
-  const radius = (size - strokeWidth) / 2
-  const circumference = 2 * Math.PI * radius
-  // Round to 2 decimal places to prevent SSR/client hydration mismatch
-  const dashOffset = Math.round(circumference * progress * 100) / 100
 
   const deadlineDate = new Date(deadlineMs)
   const deadlineDateStr = deadlineDate.toLocaleDateString("en-US", {
@@ -387,57 +418,37 @@ function RingContent({
     year: "numeric",
   })
 
-  const days = Math.floor(remainingMs / (1000 * 60 * 60 * 24))
+  const days = variant === "ring" ? (loginDaysLeft ?? 0) : Math.floor(remainingMs / DAY_MS)
   const hours = Math.floor(remainingMs / (1000 * 60 * 60))
   const pastCopy = PAST_DEADLINE_COPY[variant]
-  const valueText =
-    remainingMs <= 0 ? pastCopy.label : days >= 1 ? `${days}` : `${Math.max(1, hours)}`
-  const unitText = remainingMs <= 0 ? "" : days >= 1 ? "days" : "hrs"
+  const valueText = isOverdue
+    ? pastCopy.label
+    : variant === "ring" || days >= 1
+      ? `${days}`
+      : `${Math.max(1, hours)}`
+  const unitText = isOverdue ? "" : variant === "ring" || days >= 1 ? "days" : "hrs"
+  const ariaLabel = isOverdue
+    ? `${pastCopy.label.toLowerCase()}: ${pastCopy.footer(overdueDays)}`
+    : `${valueText} ${unitText} left, due by ${deadlineDateStr}`
 
   return (
     <>
-      <div className="relative" style={{ width: size, height: size }}>
-        <svg
-          width={size}
-          height={size}
-          viewBox={`0 0 ${size} ${size}`}
-          className="-rotate-90"
-          aria-hidden="true"
-        >
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke="rgba(255,255,255,0.08)"
-            strokeWidth={strokeWidth}
-          />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            fill="none"
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            style={{
-              transition: "stroke-dashoffset 0.5s ease, stroke 0.3s ease",
-              filter: `drop-shadow(0 0 4px ${hexToRgba(color, 0.5)})`,
-            }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-mono text-lg font-bold leading-none" style={{ color }}>
-            {valueText}
-          </span>
-          {!isOverdue && <span className="timestamp mt-0.5">{unitText}</span>}
-        </div>
-      </div>
+      <DeadlineRing
+        progress={progress}
+        color={color}
+        ariaLabel={ariaLabel}
+        size={size}
+        strokeWidth={strokeWidth}
+      >
+        <span className="font-mono text-lg font-bold leading-none" style={{ color }}>
+          {valueText}
+        </span>
+        {!isOverdue && <span className="timestamp mt-0.5">{unitText}</span>}
+      </DeadlineRing>
       <p className="timestamp text-center">
         {isOverdue ? pastCopy.footer(overdueDays) : `by ${deadlineDateStr}`}
       </p>
+      {note && <p className="max-w-64 text-center text-xs leading-snug text-secondary">{note}</p>}
     </>
   )
 }
@@ -465,13 +476,14 @@ function StatCard(props: StatCardProps) {
     subValue: _subValue,
     subtitle: _subtitle,
     trend: _trend,
+    valueColor: _valueColor,
     ...shellRest
   } = rest as Record<string, unknown>
 
   if (props.type === "ring" || props.type === "deadline") {
     const window = ringWindow(props)
     if (!window) return null
-    const ringColor = getDeadlineColor(ringProgress(window), accentColor ?? CHART_THEME.accent)
+    const ringColor = getDeadlineColor(window.progress, accentColor ?? "var(--color-accent)")
     return (
       <Shell
         accentColor={accentColor}
@@ -490,8 +502,9 @@ function StatCard(props: StatCardProps) {
         />
         <RingContent
           {...window}
-          accentColor={accentColor ?? CHART_THEME.accent}
+          accentColor={accentColor ?? "var(--color-accent)"}
           variant={props.type}
+          note={props.type === "ring" ? props.note : undefined}
         />
       </Shell>
     )
@@ -536,6 +549,7 @@ function StatCard(props: StatCardProps) {
         trend={props.trend}
         subtitle={props.subtitle}
         subValue={props.subValue}
+        valueColor={props.valueColor}
       />
     </Shell>
   )

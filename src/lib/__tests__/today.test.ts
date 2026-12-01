@@ -118,13 +118,14 @@ import { computeTodayAtAGlance } from "@/lib/today"
 
 function makeTracker(
   id: number,
-  overrides: { qbtTag?: string | null; color?: string | null } = {}
+  overrides: { qbtTag?: string | null; color?: string | null; baseUrl?: string } = {}
 ) {
   return {
     id,
     name: `Tracker ${id}`,
     color: overrides.color ?? null,
     qbtTag: overrides.qbtTag ?? null,
+    baseUrl: overrides.baseUrl ?? `https://tracker${id}.invalid`,
   }
 }
 
@@ -184,13 +185,15 @@ function makeTorrent(
   uploaded: number,
   downloaded: number,
   addedAt = 0,
-  completedAt = -1
+  completedAt = -1,
+  tracker: string | null = null
 ) {
   return {
     hash,
     name,
     state: "uploading",
     tags,
+    tracker,
     category: "",
     uploadSpeed: 0,
     downloadSpeed: 0,
@@ -331,6 +334,46 @@ describe("computeTodayAtAGlance — single tracker two snapshots today", () => {
 })
 
 // ---------------------------------------------------------------------------
+// An exact 512 GiB upload jump
+//
+// P51: a round 512 GiB jump can be a real bonus-for-upload exchange or a bad
+// snapshot. The aggregation must preserve the exact byte delta, not round it
+// through GiB, so the investigation can tell the two apart.
+// ---------------------------------------------------------------------------
+
+describe("computeTodayAtAGlance with an exact 512 GiB upload jump", () => {
+  it("keeps the jump in upload and leaves download alone", async () => {
+    const now = Date.now()
+    const tracker = makeTracker(1)
+    const first = makeSnapshot(
+      1,
+      new Date(now - 60 * 60 * 1000),
+      String(10n * 1024n ** 3n),
+      String(4n * 1024n ** 3n),
+      null,
+      null,
+      1000
+    )
+    const last = makeSnapshot(
+      1,
+      new Date(now),
+      String(522n * 1024n ** 3n),
+      String(4n * 1024n ** 3n),
+      null,
+      null,
+      1200
+    )
+    seedStore([tracker], [first, last])
+
+    const result = await computeTodayAtAGlance()
+    expect(result.trackers[0].uploadDelta).toBe(String(512n * 1024n ** 3n))
+    expect(result.fleet.uploadDelta).toBe(String(512n * 1024n ** 3n))
+    expect(result.trackers[0].downloadDelta).toBe("0")
+    expect(result.trackers[0].seedbonusChange).toBe(200)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // Fewer than 2 snapshots
 // ---------------------------------------------------------------------------
 
@@ -417,7 +460,51 @@ describe("computeTodayAtAGlance on the day a tracker starts reporting its bonus"
 
   it("counts only what was gained after the first reading with a bonus", async () => {
     const result = await computeTodayAtAGlance()
-    expect(result.fleet.seedbonusChange).toBe(200)
+    expect(result.trackers[0].seedbonusChange).toBe(200)
+  })
+
+  it("keeps bonus changes per tracker beside the fleet sum", async () => {
+    const now = Date.now()
+    const first = makeTracker(1)
+    const second = makeTracker(2)
+    const firstSnaps = [500, 700].map((bonus, i) =>
+      makeSnapshot(
+        1,
+        new Date(now - (1 - i) * 3600000),
+        "1000000000",
+        "500000000",
+        null,
+        null,
+        bonus
+      )
+    )
+    const secondSnaps = [50, 90].map((bonus, i) =>
+      makeSnapshot(
+        2,
+        new Date(now - (1 - i) * 3600000),
+        "2000000000",
+        "500000000",
+        null,
+        null,
+        bonus
+      )
+    )
+    seedStore([first, second], [...firstSnaps, ...secondSnaps])
+
+    const result = await computeTodayAtAGlance()
+    expect(result.trackers.map((tracker) => tracker.seedbonusChange)).toEqual([200, 40])
+    expect(result.fleet.seedbonusChange).toBe(240)
+  })
+
+  it("leaves a tracker with fewer than two bonus readings null", async () => {
+    const tracker = makeTracker(1)
+    const snaps = [500].map((bonus) =>
+      makeSnapshot(1, new Date(), "1000000000", "500000000", null, null, bonus)
+    )
+    seedStore([tracker], snaps)
+
+    const result = await computeTodayAtAGlance()
+    expect(result.trackers[0].seedbonusChange).toBeNull()
   })
 })
 
@@ -572,6 +659,73 @@ describe("computeTodayAtAGlance — torrent movers tag filtering", () => {
 
     const result = await computeTodayAtAGlance()
     expect(result.movers.topUploaders.map((m) => m.hash)).toEqual(["hash1"])
+  })
+
+  it("ranks today's transfer across every connected client and names the client", async () => {
+    const tagged = makeTracker(1, { qbtTag: "aither", color: "#00d4ff" })
+    const announced = makeTracker(2, { baseUrl: "https://seedpool.example", color: "#22c55e" })
+
+    const taggedUpload = makeTorrent("tagged-upload", "Tagged Upload", "aither", 20 * 1024 ** 3, 0)
+    const taggedIdle = makeTorrent("tagged-idle", "Zero Upload", "aither", 5 * 1024 ** 3, 0)
+    const announcedUpload = makeTorrent(
+      "seed-upload",
+      "Seed Upload",
+      "",
+      522 * 1024 ** 3,
+      0,
+      0,
+      -1,
+      "https://seedpool.example/announce"
+    )
+    const announcedDownload = makeTorrent(
+      "seed-download",
+      "Seed Download",
+      "",
+      0,
+      32 * 1024 ** 3,
+      0,
+      -1,
+      "https://seedpool.example/announce"
+    )
+
+    const checkpoints = [
+      makeTorrentCheckpoint(1, "tagged-upload", "0", "0"),
+      makeTorrentCheckpoint(1, "tagged-idle", String(5 * 1024 ** 3), "0"),
+      makeTorrentCheckpoint(2, "seed-upload", "0", "0"),
+      makeTorrentCheckpoint(2, "seed-download", "0", "0"),
+    ]
+    const clients = [
+      {
+        id: 1,
+        name: "qBittorrent",
+        cachedTorrents: JSON.stringify([taggedUpload, taggedIdle]),
+      },
+      {
+        id: 2,
+        name: "Transmission",
+        cachedTorrents: JSON.stringify([announcedUpload, announcedDownload]),
+      },
+    ]
+
+    seedStore([tagged, announced], [], [], [], checkpoints, clients)
+
+    const result = await computeTodayAtAGlance()
+
+    expect(result.movers.clientCount).toBe(2)
+    expect(result.movers.topUploaders.map((t) => t.hash)).toEqual(["seed-upload", "tagged-upload"])
+    expect(result.movers.topUploaders.map((t) => t.name)).toEqual(["Seed Upload", "Tagged Upload"])
+    expect(result.movers.topUploaders.map((t) => t.clientName)).toEqual([
+      "Transmission",
+      "qBittorrent",
+    ])
+    expect(result.movers.topUploaders[0].uploadedToday).toBe(String(522 * 1024 ** 3))
+    expect(result.movers.topUploaders[0].qbtTag).toBeNull()
+    expect(result.movers.topUploaders[0].trackerColor).toBe("#22c55e")
+    expect(result.movers.topUploaders.some((t) => t.name === "Zero Upload")).toBe(false)
+
+    expect(result.movers.topDownloaders.map((t) => t.hash)).toEqual(["seed-download"])
+    expect(result.movers.topDownloaders[0].clientName).toBe("Transmission")
+    expect(result.movers.topDownloaders[0].downloadedToday).toBe(String(32 * 1024 ** 3))
   })
 
   it("excludes torrents with zero upload delta from topUploaders", async () => {
@@ -1076,5 +1230,6 @@ describe("computeTodayAtAGlance — output shape", () => {
     expect(t).toHaveProperty("uploadDelta")
     expect(t).toHaveProperty("downloadDelta")
     expect(t).toHaveProperty("bufferDelta")
+    expect(t).toHaveProperty("seedbonusChange")
   })
 })

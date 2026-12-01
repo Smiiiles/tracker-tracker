@@ -192,6 +192,22 @@ describe("parseCachedTorrents", () => {
       expect(parseCachedTorrents([bad])).toEqual([])
     })
 
+    it("logs the failed element's type and field names, never its values", () => {
+      const warn = vi.mocked(log.warn)
+      warn.mockClear()
+      const bad = { name: "Secret.Torrent", state: "uploading", size: 100, ratio: 1.0 }
+
+      expect(parseCachedTorrents([bad])).toEqual([])
+
+      const [payload] = warn.mock.calls[0]
+      expect(payload).not.toHaveProperty("sample")
+      expect(payload).toMatchObject({
+        type: "object",
+        keys: ["name", "state", "size", "ratio"],
+      })
+      expect(JSON.stringify(payload)).not.toContain("Secret.Torrent")
+    })
+
     it("returns [] when first element is missing name field", () => {
       const bad = { hash: "abc", state: "uploading", size: 100, ratio: 1.0 }
       expect(parseCachedTorrents([bad])).toEqual([])

@@ -233,6 +233,26 @@ describe("pollTracker never polls a row the tracker list cannot place", () => {
     expect(dispatchNotifications).not.toHaveBeenCalled()
   })
 
+  it("polls a restored row again once the backfill has linked it", async () => {
+    mockRow(
+      row({
+        pausedAt: new Date("2026-03-20T10:00:00Z"),
+        lastError: UNLINKED_RESTORE_ERROR,
+        lastErrorAt: new Date("2026-03-20T10:00:00Z"),
+      })
+    )
+
+    await pollTracker(42, KEY, false, undefined)
+
+    // The registry address is a known one, so the restore marker no longer applies.
+    expect(fetchStats).toHaveBeenCalledWith(
+      "https://anthelion.me",
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
+  })
+
   it("polls nothing and writes nothing for a defunct entry", async () => {
     const defunct = TRACKER_REGISTRY.find((t) => t.defunct)
     expect(defunct, "the registry has no defunct entry left to test with").toBeDefined()

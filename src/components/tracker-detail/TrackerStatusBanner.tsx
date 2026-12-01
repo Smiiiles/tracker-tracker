@@ -6,6 +6,7 @@ import { LinkTrackerDialog } from "@/components/tracker-detail/LinkTrackerDialog
 import { Button } from "@/components/ui/Button"
 import { Card } from "@/components/ui/Card"
 import { ConfirmRemove } from "@/components/ui/ConfirmRemove"
+import { XIcon } from "@/components/ui/Icons"
 import { Notice } from "@/components/ui/Notice"
 import { registryHostname } from "@/data/tracker-registry"
 import { useHeldTrackerSlugs } from "@/hooks/useHeldTrackerSlugs"
@@ -91,7 +92,7 @@ export function TrackerStatusBanner({
               className="text-danger/60 hover:text-danger transition-colors cursor-pointer shrink-0 text-xs p-1 -m-1"
               aria-label="Dismiss error"
             >
-              ✕
+              <XIcon width="12" height="12" />
             </button>
           </div>
         </Card>
@@ -108,12 +109,12 @@ export function TrackerStatusBanner({
         <Card glow glowColor="var(--color-warn-dim)" elevation="elevated">
           <div className="flex items-start justify-between gap-3">
             <p className="text-xs font-sans font-medium text-warn uppercase tracking-wider">
-              Polling Paused
+              Polling paused
             </p>
             <span className="timestamp shrink-0">since {pause.since.toLocaleDateString()}</span>
           </div>
           <p className="text-sm font-mono text-secondary mt-2">
-            Automated polling is paused by the user.
+            You paused polling for this tracker.
           </p>
         </Card>
       )}
@@ -121,28 +122,28 @@ export function TrackerStatusBanner({
         <Card glow glowColor="var(--color-danger-dim)" elevation="elevated">
           <div className="flex items-start justify-between gap-3 mb-2">
             <p className="text-xs font-sans font-medium text-danger uppercase tracking-wider">
-              {retrying ? "Tracker Unreachable" : "Polling Paused"}
+              {retrying ? "Tracker unreachable" : "Polling paused"}
             </p>
             <span className="timestamp shrink-0">{formatDateTime(pause.since)}</span>
           </div>
           <p className="text-sm font-mono text-warn mb-2">
             {retrying
               ? "Polling is paused because the tracker couldn't be reached. It retries on its own and resumes when the tracker is back."
-              : "Polling was paused after repeated failures. Verify your API key is correct before resuming."}{" "}
+              : "Polling stopped after repeated failures. Check the login details in this tracker's settings, then resume."}{" "}
             <a
               href={DOCS.TRACKER_OFFLINE.href}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent hover:underline"
             >
-              Troubleshooting guide →
+              Troubleshooting guide
             </a>
           </p>
           {retrying && <NextRetry tracker={tracker} />}
           {tracker.lastError && (
             <p className="text-xs font-mono text-danger/80 mb-3">Last error: {tracker.lastError}</p>
           )}
-          <Button variant="danger" size="sm" onClick={onResume} text="Resume Polling" />
+          <Button variant="danger" size="sm" onClick={onResume} text="Resume polling" />
         </Card>
       )}
       {showLastError && (

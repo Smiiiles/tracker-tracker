@@ -7,11 +7,15 @@ import { isIP } from "node:net"
 import { registryHostname, type TrackerRegistryEntry } from "@/data/tracker-registry"
 import { stripTrailingSlash } from "@/lib/data-transforms"
 import { isUnsafeNetworkHost } from "@/lib/network"
+import { isRankMetric, type RankConditionNode } from "@/lib/rank-goals"
 import { trackerHostKey } from "@/lib/tracker-matching"
 
 export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 export const LOGO_NAME_RE = /^\/tracker-logos\/[a-z0-9_]+_logo\.(svg|png)$/
 export const PLACEHOLDER_RE = /^TODO$/i
+
+/** A bare lowercase hostname: no scheme, port, path or query. */
+export const ANNOUNCE_HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
 
 /**
  * `defunctDate` must be a plain "YYYY-MM-DD" calendar date. The same shape as a
@@ -19,9 +23,6 @@ export const PLACEHOLDER_RE = /^TODO$/i
  * display string ("May 2026") would parse to Invalid Date there.
  */
 const DEFUNCT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
-/** A bare lowercase hostname: no scheme, port, path or query. */
-const ANNOUNCE_HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/
 
 export const VALID_CONTENT_CATEGORIES = new Set([
   "Movies",
@@ -221,4 +222,70 @@ export function validateTrackerUrl(url: string): string[] {
  */
 export function normalizeTrackerUrl(url: string): string {
   return stripTrailingSlash(url).toLowerCase()
+}
+
+export function validateStructuredRankRequirements(tracker: Partial<TrackerRegistryEntry>): {
+  errors: string[]
+} {
+  const errors: string[] = []
+  const walk = (condition: RankConditionNode, className: string) => {
+    if ("conditions" in condition) {
+      for (const child of condition.conditions) walk(child, className)
+      return
+    }
+    if (condition.kind === "numeric" && !isRankMetric(condition.metric)) {
+      errors.push(`class "${className}" uses unknown rank metric "${String(condition.metric)}"`)
+    }
+  }
+  const structuredClasses = (tracker.userClasses ?? []).filter((userClass) => userClass.structured)
+  if (structuredClasses.length > 0 && !tracker.rankRequirementsSource) {
+    errors.push("structured userClasses require rankRequirementsSource")
+  }
+  for (const userClass of structuredClasses) {
+    walk(userClass.structured as RankConditionNode, userClass.name)
+  }
+  return { errors }
+}
+
+/**
+ * A class can only point at a declared path, and a split needs a shared
+ * prefix and at least two branches. A half-declared split renders as a broken
+ * ladder, so undeclared ids are errors and thin splits are warnings.
+ */
+export function validateRankPaths(tracker: Partial<TrackerRegistryEntry>): {
+  errors: string[]
+  warnings: string[]
+} {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const paths = tracker.rankPaths ?? []
+  const classes = tracker.userClasses ?? []
+  const pathIds = new Set(paths.map((path) => path.id))
+  const withPath = classes.filter((userClass) => userClass.path)
+
+  if (paths.length === 0) {
+    if (withPath.length > 0) {
+      errors.push("userClasses use path but rankPaths is empty")
+    }
+    return { errors, warnings }
+  }
+
+  if (withPath.length === 0) warnings.push("rankPaths declared but no class uses a path")
+  if (!classes.some((userClass) => !userClass.outsideLadder && !userClass.path)) {
+    warnings.push("rankPaths declared but there is no shared prefix")
+  }
+  if (paths.length < 2) warnings.push("rankPaths has fewer than two branches")
+
+  for (const userClass of withPath) {
+    if (!pathIds.has(userClass.path as string)) {
+      errors.push(`class "${userClass.name}" uses undeclared path "${userClass.path}"`)
+    }
+  }
+  for (const path of paths) {
+    if (!classes.some((userClass) => userClass.path === path.id)) {
+      warnings.push(`rankPath "${path.id}" has no classes`)
+    }
+  }
+
+  return { errors, warnings }
 }

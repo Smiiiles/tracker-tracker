@@ -39,28 +39,55 @@ function buildTooltip(entry: TorrentRankListEntry): ReactNode {
   )
 }
 
-function TorrentRankList({ label, entries }: { label: string; entries: TorrentRankListEntry[] }) {
+function hasTransfer(bytes: string): boolean {
+  try {
+    return BigInt(bytes) > 0n
+  } catch {
+    return false
+  }
+}
+
+function TorrentRankList({
+  label,
+  entries,
+  day,
+}: {
+  label: string
+  entries: TorrentRankListEntry[]
+  day: string
+}) {
+  const withTransfer = entries.filter((entry) => hasTransfer(entry.bytes))
   return (
-    <div className="nm-inset-sm rounded-nm-md p-4 overflow-hidden">
+    <div className="nm-inset-sm rounded-nm-md p-4 overflow-hidden" data-mover-list>
       <H2 className="uppercase tracking-wider mb-3">{label}</H2>
-      {entries.length === 0 ? (
-        <p className="text-xs text-muted">No activity</p>
+      {withTransfer.length === 0 ? (
+        <p className="text-xs text-muted">{`No transfer ${day}`}</p>
       ) : (
         <ul>
-          {entries.map((entry, index) => (
+          {withTransfer.map((entry, index) => (
             <Tooltip key={entry.hash} content={buildTooltip(entry)}>
               <li
+                data-mover-row
+                data-transfer-client={entry.clientName ?? "unknown"}
                 className={clsx(
                   "grid grid-cols-[1fr_auto] items-center gap-3 py-1.5",
-                  index < entries.length - 1 && "border-b border-border"
+                  index < withTransfer.length - 1 && "border-b border-border"
                 )}
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex min-w-0 items-center gap-2">
                   <span
-                    className="color-dot"
+                    className="color-dot shrink-0"
                     style={{ backgroundColor: entry.trackerColor ?? "var(--color-accent)" }}
+                    aria-hidden="true"
                   />
-                  <MarqueeText className="text-xs font-mono text-primary">{entry.name}</MarqueeText>
+                  <div className="flex min-w-0 flex-col">
+                    <MarqueeText className="text-xs font-mono text-primary">
+                      {entry.name}
+                    </MarqueeText>
+                    <span className="truncate text-2xs text-tertiary">
+                      Client: {entry.clientName ?? "Unknown"}
+                    </span>
+                  </div>
                 </div>
                 <DataCell className="whitespace-nowrap">
                   {formatBytesFromString(entry.bytes)}
@@ -77,31 +104,34 @@ function TorrentRankList({ label, entries }: { label: string; entries: TorrentRa
 export function MoversAndShakers({ movers, day = "today" }: MoversAndShakersProps) {
   const { topUploaders, topDownloaders, clientCount, unmatchedTorrents } = movers
 
-  if (topUploaders.length === 0 && topDownloaders.length === 0) {
-    // Three genuinely different situations used to share one message, which
-    // told users with a working client to go connect one (issue #157).
-    let message: string
-    if (clientCount === 0) {
-      message = "Connect a download client to see torrent activity"
-    } else if (unmatchedTorrents > 0) {
-      message =
-        `${unmatchedTorrents} torrent${unmatchedTorrents === 1 ? "" : "s"} found, but none ` +
-        "belong to a tracked tracker. Check the tracker's URL, or set a client tag on it."
-    } else {
-      message = `No torrent activity ${day}`
-    }
+  // No client means no torrent-level transfer data. Both lists are hidden,
+  // not shown empty.
+  if (clientCount === 0) return null
 
-    return <p className="text-xs font-mono text-muted p-4 text-center">{message}</p>
+  if (topUploaders.length === 0 && topDownloaders.length === 0) {
+    return (
+      <div className="flex flex-col gap-1 p-4 text-center" data-movers-empty>
+        <p className="text-xs font-mono text-muted">{`No transfer ${day}`}</p>
+        {unmatchedTorrents > 0 && (
+          <p className="text-xs font-mono text-muted">
+            {`${unmatchedTorrents} torrent${unmatchedTorrents === 1 ? "" : "s"} found, but none ` +
+              "belong to a tracked tracker. Check the tracker's URL, or set a client tag on it."}
+          </p>
+        )}
+      </div>
+    )
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-movers>
       <TorrentRankList
         label="Top Uploaders"
+        day={day}
         entries={topUploaders.map((e) => ({ ...e, bytes: e.uploadedToday }))}
       />
       <TorrentRankList
         label="Top Downloaders"
+        day={day}
         entries={topDownloaders.map((e) => ({ ...e, bytes: e.downloadedToday }))}
       />
     </div>

@@ -1,18 +1,27 @@
 // src/lib/tracker-platforms/adapters/torrentleech.ts
 //
 // Functions: parseTlCredentials, login, textAfterNode, firstText, topBarCell, parenCount,
-//            trailingCount, parseTlProfile, fetchHtml, withTlSession, TorrentleechAdapter
+//            parenSize, trailingCount, parseTlProfile, fetchHtml, withTlSession, TorrentleechAdapter
 
 import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser"
 import { computeBufferBytes, computeRatio } from "@/lib/data-transforms"
 import { log } from "@/lib/logger"
 import { isRedirect } from "@/lib/network"
-import { parseBytes } from "@/lib/parser"
-import type { DebugApiCall, FetchOptions, TrackerAdapter, TrackerStats } from "../contract"
+import type {
+  DebugApiCall,
+  FetchOptions,
+  TorrentleechPlatformMeta,
+  TrackerAdapter,
+  TrackerStats,
+} from "../contract"
 import { parseCredentialJson } from "../helpers/cookie-credentials"
 import { SessionExpiredError } from "../helpers/errors"
 import { fetchTrackerHtml } from "../helpers/html-fetch"
-import { isCloudflareChallenge, isCloudflareInterstitial } from "../helpers/html-parse"
+import {
+  isCloudflareChallenge,
+  isCloudflareInterstitial,
+  tryParseSiteBytes,
+} from "../helpers/html-parse"
 import { loginRequest, withLoginSession } from "../helpers/login-session"
 
 // ---------------------------------------------------------------------------
@@ -192,6 +201,14 @@ function parenCount(text: string): number | null {
   return match ? parseInt(match[1].replace(/,/g, ""), 10) : null
 }
 
+/** The size that precedes the parenthesised count in a top-bar cell. */
+function parenSize(text: string): number | null {
+  const size = text.replace(/\s*\([^)]*\)\s*$/, "").trim()
+  if (!size) return null
+  const bytes = tryParseSiteBytes(size)
+  return bytes === undefined ? null : Number(bytes)
+}
+
 /** The last standalone integer in a cell, for cells that carry only a count. */
 function trailingCount(text: string): number | null {
   const matches = text.match(/\d[\d,]*/g)
@@ -240,13 +257,21 @@ export function parseTlProfile(html: string, username: string, hostname: string)
     throw new Error(`Unexpected response from ${hostname}: unreadable downloaded byte total`)
   }
 
-  const uploadedBytes = parseBytes(uploadedText)
-  const downloadedBytes = parseBytes(downloadedText)
+  const uploadedBytes = tryParseSiteBytes(uploadedText)
+  const downloadedBytes = tryParseSiteBytes(downloadedText)
+  if (uploadedBytes === undefined) {
+    throw new Error(`Unexpected response from ${hostname}: unreadable uploaded byte total`)
+  }
+  if (downloadedBytes === undefined) {
+    throw new Error(`Unexpected response from ${hostname}: unreadable downloaded byte total`)
+  }
 
   // Active seeding/leeching counts appear only in the top bar, alongside the
   // size totals they are parenthesised after.
-  const seedingCount = parenCount(topBarCell(doc, /seeding/i))
+  const seedingCell = topBarCell(doc, /seeding/i)
+  const seedingCount = parenCount(seedingCell)
   const leechingCount = parenCount(topBarCell(doc, /leeching/i))
+  const seedSizeBytes = parenSize(seedingCell)
 
   // Hit and runs have their own top-bar cell.
   const hitAndRuns = trailingCount(topBarCell(doc, /hit and run/i))
@@ -292,6 +317,8 @@ export function parseTlProfile(html: string, username: string, hostname: string)
     requiredRatio: null,
     warned: null,
     freeleechTokens: null,
+    platformMeta:
+      seedSizeBytes !== null ? ({ seedSizeBytes } satisfies TorrentleechPlatformMeta) : undefined,
   }
 }
 

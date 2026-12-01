@@ -81,10 +81,7 @@ function TorrentCategoryDonut({ categories, accentColor }: TorrentCategoryDonutP
         },
         emphasis: {
           label: { show: true },
-          itemStyle: {
-            shadowBlur: 12,
-            shadowColor: "rgba(0,0,0,0.3)",
-          },
+          itemStyle: {},
         },
         data: sorted.map((cat, i) => ({
           name: cat.name,

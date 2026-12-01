@@ -1,5 +1,6 @@
 // src/components/settings/SettingsSection.tsx
 
+import clsx from "clsx"
 import type { ReactNode } from "react"
 import {
   SettingsSectionHeading,
@@ -36,7 +37,7 @@ export function SettingsSection({
         title={title}
         tooltip={tooltip}
         docs={docs}
-        className="mb-4"
+        className="mb-3 border-b border-border pb-2"
         headingClassName={headingClassName}
       />
       {notice && (
@@ -44,7 +45,7 @@ export function SettingsSection({
           <Notice variant="warn" box header={notice.label} message={notice.message} />
         </div>
       )}
-      <Card elevation="raised" className={cardClassName}>
+      <Card elevation="raised" className={clsx("p-4 md:p-5", cardClassName)}>
         {children}
       </Card>
     </section>

@@ -3,13 +3,15 @@
 
 import clsx from "clsx"
 import { useRouter } from "next/navigation"
+import { RankGoalSummaryList } from "@/components/dashboard/RankGoalSummaryList"
 import { REDACTED_NOTE, RedactedText } from "@/components/ui/RedactedText"
 import { SectionToggle } from "@/components/ui/SectionToggle"
 import { Tooltip } from "@/components/ui/Tooltip"
 import { registryEntryFor } from "@/data/tracker-registry"
 import { hexToRgba } from "@/lib/color-utils"
 import { isRedacted } from "@/lib/privacy"
-import { buildRankLadder, type RankLadder } from "@/lib/rank-ladder"
+import { buildRankForest, buildRankLadder, type RankLadder } from "@/lib/rank-ladder"
+import { buildRankGoalSummaries } from "@/lib/rank-summary"
 import type { TrackerSummary } from "@/types/api"
 
 // Every stack is the same height, so rung thickness is what varies with the
@@ -29,6 +31,8 @@ interface StackEntry {
 
 interface RankStacksProps {
   trackers: TrackerSummary[]
+  savedGoals?: Record<string, { targetRank: string }>
+  now?: Date
   // Collapse state is owned by the parent's single useSectionCollapse instance,
   // for the same reason LoginTimers does not call the hook itself.
   expanded: boolean
@@ -117,7 +121,7 @@ function RankStack({ tracker, ladder, onOpen }: StackEntry & { onOpen: () => voi
           color={tracker.color}
           tooltip={false}
           className={clsx(
-            "font-mono text-3xs truncate w-full text-center",
+            "font-mono text-xs truncate w-full text-center",
             unknownClass ? "text-warn" : "text-tertiary"
           )}
         />
@@ -126,33 +130,74 @@ function RankStack({ tracker, ladder, onOpen }: StackEntry & { onOpen: () => voi
   )
 }
 
-export function RankStacks({ trackers, expanded, onToggleExpanded }: RankStacksProps) {
+export function RankStacks({
+  trackers,
+  savedGoals = {},
+  now = new Date(),
+  expanded,
+  onToggleExpanded,
+}: RankStacksProps) {
   const router = useRouter()
+  // This legacy section lists only structured ladders and saved targets; the
+  // grid cards carry every other ladder state.
+  const summaries = buildRankGoalSummaries(trackers, savedGoals, now).filter(
+    (summary) => summary.status !== "unsupported" || Boolean(savedGoals[String(summary.trackerId)])
+  )
 
   const entries: StackEntry[] = trackers.flatMap((tracker) => {
     if (!tracker.isActive) return []
-    const classes = registryEntryFor(tracker)?.userClasses ?? []
-    const ladder = buildRankLadder(classes, tracker.latestStats?.group)
+    const entry = registryEntryFor(tracker)
+    const classes = entry?.userClasses ?? []
+    const group = tracker.latestStats?.group
+
+    if (entry?.rankPaths && entry.rankPaths.length > 0) {
+      const forest = buildRankForest(classes, entry.rankPaths, group)
+      if (forest) {
+        const activePath = forest.paths.find((path) => path.id === forest.activePathId)
+        const rungs = activePath ? [...forest.shared, ...activePath.rungs] : forest.shared
+        const currentIndex = activePath
+          ? forest.shared.length + activePath.currentIndex
+          : forest.sharedCurrentIndex
+        return [
+          {
+            tracker,
+            ladder: {
+              rungs,
+              currentIndex,
+              appointedClass: forest.appointedClass,
+              shownClass: forest.shownClass,
+              unknownClass: forest.unknownClass,
+              summary: forest.summary,
+            },
+          },
+        ]
+      }
+    }
+
+    const ladder = buildRankLadder(classes, group)
     return ladder ? [{ tracker, ladder }] : []
   })
 
-  if (entries.length === 0) return null
+  if (entries.length === 0 && summaries.length === 0) return null
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-rank-stacks>
       <SectionToggle label="Ranks" expanded={expanded} onToggle={onToggleExpanded} />
 
       {expanded && (
-        <div className="flex flex-wrap gap-3">
-          {entries.map(({ tracker, ladder }) => (
-            <RankStack
-              key={tracker.id}
-              tracker={tracker}
-              ladder={ladder}
-              onOpen={() => router.push(`/trackers/${tracker.id}`)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="flex flex-wrap gap-3">
+            {entries.map(({ tracker, ladder }) => (
+              <RankStack
+                key={tracker.id}
+                tracker={tracker}
+                ladder={ladder}
+                onOpen={() => router.push(`/trackers/${tracker.id}`)}
+              />
+            ))}
+          </div>
+          <RankGoalSummaryList summaries={summaries} />
+        </>
       )}
     </div>
   )

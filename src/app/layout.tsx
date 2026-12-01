@@ -1,19 +1,30 @@
 // src/app/layout.tsx
-import type { Metadata } from "next"
-import { Archivo, Space_Mono } from "next/font/google"
+import type { Metadata, Viewport } from "next"
+import { Geist, Geist_Mono } from "next/font/google"
+import Script from "next/script"
 import type { ReactNode } from "react"
 import "./globals.css"
 
-const archivo = Archivo({
+const geist = Geist({
   subsets: ["latin"],
-  variable: "--font-archivo",
+  variable: "--font-geist",
 })
 
-const spaceMono = Space_Mono({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  weight: ["400", "700"],
-  variable: "--font-mono",
+  variable: "--font-geist-mono",
 })
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f7fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0f14" },
+  ],
+}
 
 export const metadata: Metadata = {
   title: "Tracker Tracker",
@@ -28,10 +39,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" suppressHydrationWarning>
       <body
-        className={`${archivo.variable} ${spaceMono.variable} font-sans antialiased bg-base text-primary`}
+        className={`${geist.variable} ${geistMono.variable} font-sans antialiased bg-base text-primary`}
       >
+        <Script id="theme-bootstrap" strategy="beforeInteractive">
+          {`(function(){try{var s=localStorage.getItem("theme");var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.dataset.theme=d?"dark":"light";}catch(e){}})();`}
+        </Script>
         {children}
       </body>
     </html>

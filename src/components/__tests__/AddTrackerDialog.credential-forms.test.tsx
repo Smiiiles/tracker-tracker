@@ -78,6 +78,7 @@ describe("AddTrackerDialog join date visibility", () => {
     ["avistaz", "AvistaZ"],
     ["digitalcore", "DigitalCore.Club"],
     ["filelist", "FileList"],
+    ["iptorrents", "IPTorrents"],
     ["retrotoon", "RetroToon World"],
     ["ggn", "GazelleGames"],
     ["iptorrents", "IPTorrents"],
@@ -117,7 +118,7 @@ describe("AddTrackerDialog cookie paste errors", () => {
 
     await pick(user, "RetroToon World")
     await user.type(screen.getByLabelText("Browser Cookies"), "PHPSESSID")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     expect(await screen.findByText(/you pasted a cookie name \("PHPSESSID"\)/)).toBeInTheDocument()
     // The settings read on open is the only request; nothing goes to a tracker route.
@@ -130,7 +131,7 @@ describe("AddTrackerDialog cookie paste errors", () => {
 
     await pick(user, "RetroToon World")
     await user.type(screen.getByLabelText("Browser Cookies"), "justastring")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     expect(await screen.findByText(/PHPSESSID=abc123def456/)).toBeInTheDocument()
   })
@@ -162,7 +163,7 @@ describe("AddTrackerDialog AnimeBytes credentials", () => {
     await pick(user, "AnimeBytes")
     await user.type(screen.getByLabelText("AnimeBytes Username"), "someone")
     await user.type(screen.getByLabelText("API Token"), "tok123")
-    await user.click(screen.getByRole("button", { name: "Add Tracker" }))
+    await user.click(screen.getByRole("button", { name: "Add tracker" }))
 
     await waitFor(() => expect(sentCredential("/api/trackers")).toBeDefined())
     for (const target of ["/api/trackers/test-connection", "/api/trackers"]) {

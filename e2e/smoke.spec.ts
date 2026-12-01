@@ -29,7 +29,8 @@ test.describe("signing in", () => {
     await page.getByRole("button", { name: "Unlock" }).click()
 
     await page.waitForURL("/")
-    await expect(page.getByRole("navigation", { name: "Trackers" })).toBeVisible()
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Account register" })).toBeVisible()
   })
 })
 
@@ -52,12 +53,12 @@ test.describe.serial("a tracker added from the registry", () => {
     await page.route("**/api/trackers/*/poll", (route) => route.fulfill({ json: { ok: true } }))
 
     await page.goto("/")
-    await page.getByRole("button", { name: "+ Add Tracker" }).click()
+    await page.getByRole("button", { name: /add tracker/i }).click()
 
     // The dialog's content is in the DOM while closed; scope to the open one.
     const dialog = page.locator("dialog[open]")
     await dialog.getByRole("combobox").click()
-    await dialog.getByPlaceholder("Search trackers...").fill(entry.name)
+    await dialog.getByPlaceholder("Search trackers…").fill(entry.name)
     await dialog.getByRole("option", { name: entry.name }).click()
     await dialog.getByLabel("API Token").fill(E2E_TRACKER.token)
 
@@ -66,7 +67,7 @@ test.describe.serial("a tracker added from the registry", () => {
         (r) => r.method() === "POST" && r.url().endsWith("/api/trackers/test-connection")
       ),
       page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/trackers")),
-      dialog.getByRole("button", { name: "Add Tracker" }).click(),
+      dialog.getByRole("button", { name: "Add tracker" }).click(),
     ])
 
     expect(testRequest.postDataJSON()).toMatchObject({ slug: E2E_TRACKER.slug })
@@ -89,12 +90,13 @@ test.describe.serial("a tracker added from the registry", () => {
     })
     expect(paused.ok()).toBe(true)
 
-    await expect(page.getByRole("navigation", { name: "Trackers" })).toContainText(entry.name)
+    await expect(page.locator("#main-content").getByText(entry.name).first()).toBeVisible()
   })
 
   test("the settings sheet offers no URL field", async ({ page }) => {
     await page.goto(`/trackers/${trackerId}`)
-    await page.getByRole("button", { name: "Tracker settings" }).click()
+    await page.getByText("More actions").first().click()
+    await page.getByRole("button", { name: "Settings" }).click()
 
     const sheet = page.getByRole("dialog", { name: "Tracker Settings" })
     await expect(sheet.getByLabel("Nickname")).toBeVisible()

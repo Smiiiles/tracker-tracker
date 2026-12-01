@@ -193,7 +193,7 @@ export function computeAlerts(trackers: TrackerSummary[]): DashboardAlert[] {
         trackerColor: tracker.color,
         message: isRetryingPause(tracker)
           ? "Tracker unreachable. Polling is paused and retries on its own"
-          : "Polling paused after repeated failures. Check the API key and resume",
+          : "Polling stopped after repeated failures. Check the login details, then resume.",
         timestamp: tracker.pausedAt ?? undefined,
         dismissible: false,
       })
@@ -259,7 +259,7 @@ export function computeAlerts(trackers: TrackerSummary[]): DashboardAlert[] {
         trackerId: tracker.id,
         trackerName: tracker.name,
         trackerColor: tracker.color,
-        message: "Seeding 0 torrents, no active seeds",
+        message: "Not seeding anything",
         timestamp: tracker.lastPolledAt ?? undefined,
         dismissible: true,
       })
@@ -338,7 +338,7 @@ export function detectRankChanges(
         trackerId: t.id,
         trackerName: t.name,
         trackerColor: t.color,
-        message: `Rank changed: ${previous.group} → ${current.group}`,
+        message: `Class changed from ${previous.group} to ${current.group}`,
         timestamp: current.polledAt,
         dismissible: true,
       })
