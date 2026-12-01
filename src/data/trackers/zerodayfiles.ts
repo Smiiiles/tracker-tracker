@@ -1,0 +1,81 @@
+// src/data/trackers/zerodayfiles.ts
+
+import type { TrackerRegistryEntry } from "@/data/tracker-registry"
+
+export const zerodayfiles: TrackerRegistryEntry = {
+  slug: "zerodayfiles",
+  name: "0DayFiles",
+  abbreviation: "0DF",
+  url: "https://0dayfiles.net",
+  description: "General UNIT3D tracker.",
+  platform: "unit3d",
+  apiPath: "/api/user",
+  specialty: "General",
+  contentCategories: ["Movies", "TV", "Music", "Games", "Apps"],
+  language: "English",
+  color: "#e0a030",
+  trackerHubSlug: "",
+  statusPageUrl: "",
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: "https://0dayfiles.net/promotion-calculator",
+    title: "0DayFiles promotion calculator",
+    accessedAt: "2026-11-20",
+    sourceLastModified: null,
+    verification: "published",
+    note: "Read off the logged-in promotion calculator on 2026-11-20. Only the next class after User is shown there. TB is read as TiB.",
+  },
+  rankUnresolved: ["Classes above PowerUser are not on the promotion calculator yet."],
+  userClasses: [
+    { name: "User", requirements: "Starting class" },
+    {
+      name: "PowerUser",
+      requirements: "Upload ≥ 1 TiB, ratio ≥ 0.40, age ≥ 1 month",
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "0df-power-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 30,
+            scope: "account",
+            label: "At least 1 month registered",
+          },
+          {
+            kind: "numeric",
+            id: "0df-power-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 1 * 1024 ** 4,
+            scope: "account",
+            unitReading: "conservative",
+            label: "At least 1 TiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "0df-power-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 0.4,
+            scope: "account",
+            label: "Ratio at least 0.40",
+          },
+        ],
+      },
+    },
+  ],
+  releaseGroups: [],
+  notableMembers: [],
+  rules: {
+    minimumRatio: 0,
+    seedTimeHours: 168,
+    loginIntervalDays: 0,
+  },
+  warning: true,
+  warningNote: "H&R: 7 days seeding or ratio 1.00 per torrent.",
+  draft: false,
+  supportsTransitPapers: false,
+  profileUrlPattern: "",
+}

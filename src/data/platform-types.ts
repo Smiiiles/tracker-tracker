@@ -28,6 +28,8 @@ export const VALID_PLATFORM_TYPES = [
   "teamhd",
   "fileiplay",
   "hdspace",
+  "torrenttrader",
+  "milkie",
 ] as const
 export type PlatformType = (typeof VALID_PLATFORM_TYPES)[number]
 
@@ -59,6 +61,8 @@ export const PLATFORM_LABELS: Record<PlatformType, string> = {
   teamhd: "TeamHD",
   fileiplay: "FileIplay",
   hdspace: "HD-Space",
+  torrenttrader: "TorrentTrader",
+  milkie: "Milkie",
 }
 
 export function platformTypeLabel(type: string): string {
@@ -94,6 +98,8 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
   teamhd: "/index.php",
   fileiplay: "/profile",
   hdspace: "/index.php?page=usercp",
+  torrenttrader: "/account.php",
+  milkie: "/api/v1/auth",
 }
 
 /**

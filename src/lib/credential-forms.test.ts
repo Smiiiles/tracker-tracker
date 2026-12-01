@@ -69,7 +69,7 @@ describe("credentialFormFor", () => {
     expect(credentialFormFor({ platform: "gazelle" }).hidesJoinDate).toBe(false)
   })
 
-  it("hides the Join Date field for exactly avistaz, c411, carpt, czteam, digitalcore, fileiplay, filelist, ggn, hdspace, iptorrents, luminance, portugas, retrotoon, teamhd, and v3x", () => {
+  it("hides the Join Date field for exactly avistaz, c411, carpt, czteam, digitalcore, fileiplay, filelist, ggn, hdspace, iptorrents, luminance, portugas, retrotoon, teamhd, torrenttrader, and v3x", () => {
     const hidden = VALID_PLATFORM_TYPES.filter((p) => CREDENTIAL_FORMS[p].hidesJoinDate)
     expect([...hidden].sort()).toEqual(
       [
@@ -88,6 +88,7 @@ describe("credentialFormFor", () => {
         "retrotoon",
         "teamhd",
         "v3x",
+        "torrenttrader",
       ].sort()
     )
   })
