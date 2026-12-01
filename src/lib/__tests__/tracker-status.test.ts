@@ -101,14 +101,14 @@ const healthOf = (stats: Partial<TrackerLatestStats>) =>
 // ---------------------------------------------------------------------------
 
 describe("getTrackerHealth — thin ratio vs. zero seeds", () => {
-  it("a thin ratio alone is 'warning'", () => {
-    expect(healthOf({ ratio: 1.5, seedingCount: 8 })).toBe("warning")
+  it("a ratio above the requirement is 'healthy', with no amber band", () => {
+    expect(healthOf({ ratio: 1.5, seedingCount: 8 })).toBe("healthy")
   })
 
-  it("includes the ratio band boundaries in 'warning'", () => {
-    expect(healthOf({ ratio: 1.0, seedingCount: 8 })).toBe("warning")
-    expect(healthOf({ ratio: 1.999, seedingCount: 8 })).toBe("warning")
-    expect(healthOf({ ratio: 2.0, seedingCount: 8 })).toBe("healthy")
+  it("counts a ratio exactly at the requirement as 'healthy'", () => {
+    expect(healthOf({ ratio: 0.999, seedingCount: 8 })).toBe("critical")
+    expect(healthOf({ ratio: 1.0, seedingCount: 8 })).toBe("healthy")
+    expect(healthOf({ ratio: 1.999, seedingCount: 8 })).toBe("healthy")
   })
 
   it("zero active seeds alone is 'no-seeds', even with a comfortable ratio", () => {
@@ -202,29 +202,28 @@ describe("getTrackerHealth — seedingCount the adapter does not report", () => 
   it("leaves a null seedingCount on its ratio status", () => {
     // BTN reports no seeding count at all; null must not read as "no seeds".
     expect(healthOf({ ratio: 3.0, seedingCount: null })).toBe("healthy")
-    expect(healthOf({ ratio: 1.5, seedingCount: null })).toBe("warning")
+    expect(healthOf({ ratio: 0.5, seedingCount: null })).toBe("critical")
   })
 })
 
 describe("health metadata", () => {
   it("gives 'no-seeds' its own label and description", () => {
     expect(getHealthLabel("no-seeds")).toBe("No seeds")
-    // Named for what the model measures, ratio against the requirement. It
-    // never sees the buffer, so the label must not claim one.
-    expect(getHealthLabel("warning")).toBe("Above minimum")
+    // The retired amber band reads as healthy wherever it is still named.
+    expect(getHealthLabel("warning")).toBe("Healthy")
     expect(getHealthDescription("no-seeds")).toBe("Zero active seeds, nothing is uploading")
   })
 
-  it("narrows the 'warning' description to the ratio band only", () => {
-    expect(getHealthDescription("warning")).toBe("Ratio above the required ratio, below double it")
+  it("describes the retired 'warning' state as healthy", () => {
+    expect(getHealthDescription("warning")).toBe("Ratio at or above the required ratio")
     expect(getHealthDescription("warning")).not.toContain("seeds")
   })
 
-  it("renders 'no-seeds' more severely than 'warning'", () => {
+  it("renders 'no-seeds' as danger and the retired 'warning' as healthy", () => {
     expect(getHealthBadgeVariant("no-seeds")).toBe("danger")
     expect(getHealthDot("no-seeds").tone).toBe("danger")
-    expect(getHealthBadgeVariant("warning")).toBe("warn")
-    expect(getHealthDot("warning").tone).toBe("warn")
+    expect(getHealthBadgeVariant("warning")).toBe("accent")
+    expect(getHealthDot("warning").tone).toBe("accent")
   })
 })
 
@@ -232,8 +231,8 @@ describe("health metadata", () => {
 // Requirement-aware bands
 //
 // Each tracker is judged against its own requirement: live requiredRatio
-// first, registry minimumRatio second, and the historical 1.0/2.0 bands only
-// when neither exists. Healthy starts at twice the requirement.
+// first, registry minimumRatio second, and an assumed 1.0 only when neither
+// exists. Healthy starts at the requirement.
 // ---------------------------------------------------------------------------
 
 describe("resolveRequiredRatio", () => {
@@ -279,9 +278,8 @@ describe("getTrackerHealth — requirement-aware bands", () => {
   it("judges against the registry minimumRatio when present", () => {
     mockRegistryMinimum(0.6)
     expect(healthOf({ ratio: 0.5, requiredRatio: null })).toBe("critical")
-    expect(healthOf({ ratio: 0.6, requiredRatio: null })).toBe("warning")
-    expect(healthOf({ ratio: 1.19, requiredRatio: null })).toBe("warning")
-    expect(healthOf({ ratio: 1.2, requiredRatio: null })).toBe("healthy")
+    expect(healthOf({ ratio: 0.6, requiredRatio: null })).toBe("healthy")
+    expect(healthOf({ ratio: 1.19, requiredRatio: null })).toBe("healthy")
   })
 
   it("leaves a row with no slug on the fallback bands", () => {
@@ -291,14 +289,13 @@ describe("getTrackerHealth — requirement-aware bands", () => {
         makeTracker({ registrySlug: null, latestStats: makeStats({ ratio, requiredRatio: null }) })
       )
     expect(noSlug(0.9)).toBe("critical")
-    expect(noSlug(1.5)).toBe("warning")
+    expect(noSlug(1.0)).toBe("healthy")
   })
 
   it("lets the live requiredRatio supersede the registry", () => {
     mockRegistryMinimum(0.6)
     expect(healthOf({ ratio: 1.5, requiredRatio: 2.0 })).toBe("critical")
-    expect(healthOf({ ratio: 3.9, requiredRatio: 2.0 })).toBe("warning")
-    expect(healthOf({ ratio: 4.0, requiredRatio: 2.0 })).toBe("healthy")
+    expect(healthOf({ ratio: 2.0, requiredRatio: 2.0 })).toBe("healthy")
   })
 
   it("treats a zero requirement as healthy at any ratio", () => {
@@ -314,10 +311,9 @@ describe("getTrackerHealth — requirement-aware bands", () => {
     expect(healthOf({ ratio: 9.9, requiredRatio: 0, warned: true })).toBe("critical")
   })
 
-  it("keeps the historical 1.0/2.0 bands when no requirement is known", () => {
+  it("assumes a 1.0 requirement when none is known", () => {
     expect(healthOf({ ratio: 0.9 })).toBe("critical")
-    expect(healthOf({ ratio: 1.5 })).toBe("warning")
-    expect(healthOf({ ratio: 2.0 })).toBe("healthy")
+    expect(healthOf({ ratio: 1.0 })).toBe("healthy")
   })
 
   it("still reads an infinite ratio as healthy under a real requirement", () => {
@@ -336,18 +332,11 @@ describe("getHealthDescription — per-tracker numbers", () => {
     expect(getHealthDescription("critical", tracker)).toBe("Ratio below the 0.60 requirement")
   })
 
-  it("names both band edges on the middle tier", () => {
+  it("names the requirement on the healthy band", () => {
     mockRegistryMinimum(0.6)
     const tracker = trackerWith({ ratio: 0.8 })
-    expect(getHealthDescription("warning", tracker)).toBe("Ratio between 0.60 and 1.20")
-  })
-
-  it("names the healthy line and the requirement behind it", () => {
-    mockRegistryMinimum(0.6)
-    const tracker = trackerWith({ ratio: 1.5 })
-    expect(getHealthDescription("healthy", tracker)).toBe(
-      "Ratio 1.20 or higher (2x the 0.60 requirement)"
-    )
+    expect(getHealthDescription("healthy", tracker)).toBe("Ratio at or above the 0.60 requirement")
+    expect(getHealthDescription("warning", tracker)).toBe("Ratio at or above the 0.60 requirement")
   })
 
   // The Req. Ratio card shows the same figure through formatRatio.
@@ -357,15 +346,11 @@ describe("getHealthDescription — per-tracker numbers", () => {
   })
 
   it("says when the bands are assumed rather than known", () => {
-    const tracker = trackerWith({ ratio: 1.5 })
-    expect(getHealthDescription("warning", tracker)).toBe(
-      "Ratio between 1.00 and 2.00 (no requirement on record)"
-    )
     expect(getHealthDescription("critical", trackerWith({ ratio: 0.5 }))).toBe(
       "Ratio below 1.00 (no requirement on record)"
     )
-    expect(getHealthDescription("healthy", trackerWith({ ratio: 2.5 }))).toBe(
-      "Ratio 2.00 or higher (no requirement on record)"
+    expect(getHealthDescription("healthy", trackerWith({ ratio: 1.5 }))).toBe(
+      "Ratio at or above 1.00 (no requirement on record)"
     )
   })
 
@@ -383,6 +368,6 @@ describe("getHealthDescription — per-tracker numbers", () => {
 
   it("keeps the static wording when no tracker is supplied", () => {
     expect(getHealthDescription("critical")).toBe("Ratio below the required ratio")
-    expect(getHealthDescription("healthy")).toBe("Ratio at least double the required ratio")
+    expect(getHealthDescription("healthy")).toBe("Ratio at or above the required ratio")
   })
 })

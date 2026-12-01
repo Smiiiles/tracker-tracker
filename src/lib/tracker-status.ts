@@ -45,18 +45,17 @@ interface HealthMeta {
 const HEALTH_META: Record<TrackerHealth, HealthMeta> = {
   healthy: {
     label: "Healthy",
-    description: "Ratio at least double the required ratio",
+    description: "Ratio at or above the required ratio",
     dot: { tone: "accent", glow: true },
     badge: "accent",
   },
+  // No longer produced: a ratio at or above the requirement is healthy. Kept so
+  // integration counts and stored filters that name it still resolve.
   warning: {
-    // Named for what the model actually measures, which is ratio against the
-    // tracker's requirement. It never sees the buffer, so neither label nor
-    // description may claim one. The amber badge already signals watch.
-    label: "Above minimum",
-    description: "Ratio above the required ratio, below double it",
-    dot: { tone: "warn", glow: true },
-    badge: "warn",
+    label: "Healthy",
+    description: "Ratio at or above the required ratio",
+    dot: { tone: "accent", glow: true },
+    badge: "accent",
   },
   // Shares the danger/critical visuals with "critical", the way "paused"
   // already does: this table distinguishes states by label and description
@@ -281,27 +280,22 @@ function getTrackerHealth(tracker: TrackerSummary): TrackerHealth {
     // Uploads with zero downloads is the best possible standing.
     status = "healthy"
   } else {
-    // Unknown requirement falls back to the historical bands, which are the
-    // 2x formula at an assumed minimum of 1.0. A known requirement of 0
-    // (Phoenix fully seeding) means nothing is demanded, so no ratio can be
-    // unhealthy; an amber band above a zero requirement would claim risk that
-    // does not exist.
+    // Unknown requirement assumes a minimum of 1.0. A known requirement of 0
+    // (Phoenix fully seeding) means nothing is demanded, so no ratio is unhealthy.
     const requirement = resolveRequiredRatio(tracker.latestStats.requiredRatio, tracker)
     const minimum = requirement ?? 1
     const value = ratio ?? 0
-    if (minimum === 0 || value >= 2 * minimum) status = "healthy"
-    else if (value >= minimum) status = "warning"
-    else status = "critical"
+    status = minimum === 0 || value >= minimum ? "healthy" : "critical"
   }
 
   // Zero active seeds is its own condition, not a ratio band. It outranks
-  // healthy and warning because an account uploading nothing cannot improve its
+  // healthy because an account uploading nothing cannot improve its
   // ratio. It does not override critical: a low ratio or a tracker warning
   // carries account risk this label would hide.
   //
   // A null seedingCount means the adapter does not report the field (BTN), so
   // the strict === 0 check leaves those trackers on their ratio status.
-  if (seedingCount === 0 && (status === "healthy" || status === "warning")) status = "no-seeds"
+  if (seedingCount === 0 && status === "healthy") status = "no-seeds"
 
   return status
 }
@@ -338,15 +332,12 @@ function getHealthDescription(status: TrackerHealth, tracker?: TrackerSummary): 
   const requirement = resolveRequiredRatio(tracker.latestStats?.requiredRatio, tracker)
   if (requirement === 0) return "No ratio requirement on this tracker"
   const minimum = formatRatio(requirement ?? 1)
-  const healthyLine = formatRatio((requirement ?? 1) * 2)
+  const ok = status === "healthy" || status === "warning"
   if (requirement === null) {
-    if (status === "healthy") return `Ratio ${healthyLine} or higher (no requirement on record)`
-    if (status === "warning")
-      return `Ratio between ${minimum} and ${healthyLine} (no requirement on record)`
+    if (ok) return `Ratio at or above ${minimum} (no requirement on record)`
     return `Ratio below ${minimum} (no requirement on record)`
   }
-  if (status === "healthy") return `Ratio ${healthyLine} or higher (2x the ${minimum} requirement)`
-  if (status === "warning") return `Ratio between ${minimum} and ${healthyLine}`
+  if (ok) return `Ratio at or above the ${minimum} requirement`
   return `Ratio below the ${minimum} requirement`
 }
 

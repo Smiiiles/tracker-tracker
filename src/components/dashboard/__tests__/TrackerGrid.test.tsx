@@ -179,7 +179,7 @@ describe("TrackerGrid", () => {
         trackers={[
           tracker({
             latestStats: tracker().latestStats
-              ? { ...tracker().latestStats!, ratio: 1.2, requiredRatio: 1 }
+              ? { ...tracker().latestStats!, ratio: 0.8, requiredRatio: 1 }
               : null,
           }),
         ]}
@@ -187,7 +187,7 @@ describe("TrackerGrid", () => {
         now={NOW}
       />
     )
-    expect(screen.getByText("Above minimum")).toBeInTheDocument()
+    expect(screen.getByText("Critical")).toBeInTheDocument()
     expect(document.querySelector("[data-tracker-card]")).not.toHaveTextContent("·")
   })
 
