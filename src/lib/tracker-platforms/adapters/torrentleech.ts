@@ -216,6 +216,50 @@ function trailingCount(text: string): number | null {
   return parseInt(matches[matches.length - 1].replace(/,/g, ""), 10)
 }
 
+const TL_MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+]
+
+/**
+ * TL Points follow the account's locale: "2,750.50", "12,50", "1.234,56" or
+ * "2 750,50" (space, no-break space or narrow no-break space as thousands
+ * separator). A comma followed by one or two digits is a decimal comma; any
+ * other comma is a thousands separator.
+ * @internal Exported for tests.
+ */
+export function parseTlPoints(raw: string): number {
+  const s = raw.replace(/[\s\u00a0\u202f']/g, "")
+  if (/^(?:\d{1,3}(?:\.\d{3})+|\d+),\d{1,2}$/.test(s)) {
+    return Number.parseFloat(s.replace(/\./g, "").replace(",", "."))
+  }
+  return Number.parseFloat(s.replace(/,/g, ""))
+}
+
+/** "Monday 3rd March 2025" from the profile table's "Registration date" row, as YYYY-MM-DD. */
+function tlJoinedDate(doc: ReturnType<typeof parseHtml>): string | undefined {
+  for (const cell of doc.querySelectorAll("td")) {
+    if (cell.textContent?.trim().toLowerCase() !== "registration date") continue
+    const raw = cell.nextElementSibling?.textContent ?? ""
+    const m = raw.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\s+(\d{4})/)
+    if (!m) return undefined
+    const month = TL_MONTHS.indexOf((m[2] ?? "").toLowerCase())
+    if (month < 0) return undefined
+    return `${m[3] ?? ""}-${String(month + 1).padStart(2, "0")}-${(m[1] ?? "").padStart(2, "0")}`
+  }
+  return undefined
+}
+
 /** @internal Used by tests. */
 export function parseTlProfile(html: string, username: string, hostname: string): TrackerStats {
   if (html.includes("/user/account/login")) {
@@ -281,9 +325,9 @@ export function parseTlProfile(html: string, username: string, hostname: string)
   let seedbonus: number | null = null
   const pointsText =
     textAfterNode(doc, ".total-TL-points") ||
-    ((doc.textContent ?? "").match(/TL Points:\s*([\d,.]+)/i)?.[1] ?? "")
+    ((doc.textContent ?? "").match(/TL Points:\s*(\d[\d,.' \u00a0\u202f]*\d|\d)/i)?.[1] ?? "")
   if (pointsText) {
-    const parsed = Number.parseFloat(pointsText.replace(/,/g, ""))
+    const parsed = parseTlPoints(pointsText)
     if (Number.isFinite(parsed)) seedbonus = parsed
   }
 
@@ -300,7 +344,7 @@ export function parseTlProfile(html: string, username: string, hostname: string)
     }
   }
 
-  return {
+  const stats: TrackerStats = {
     username,
     group: group || null,
     uploadedBytes,
@@ -320,6 +364,9 @@ export function parseTlProfile(html: string, username: string, hostname: string)
     platformMeta:
       seedSizeBytes !== null ? ({ seedSizeBytes } satisfies TorrentleechPlatformMeta) : undefined,
   }
+  const joinedDate = tlJoinedDate(doc)
+  if (joinedDate) stats.joinedDate = joinedDate
+  return stats
 }
 
 // ---------------------------------------------------------------------------
