@@ -307,3 +307,15 @@ describe("FileiplayAdapter", () => {
     expect(bad[0].error).toMatch(/no login form/)
   })
 })
+
+describe("parseProfileHref with an id segment", () => {
+  it("accepts a profile link of the form /profile/<id>/<name>", () => {
+    const html = `<html><body><a href="/profile/12345/SampleUser">SampleUser</a></body></html>`
+    expect(parseProfileHref(html, "SampleUser")).toBe("/profile/12345/SampleUser")
+  })
+
+  it("still accepts the plain /profile/<name> form", () => {
+    const html = `<html><body><a href="/profile/SampleUser">SampleUser</a></body></html>`
+    expect(parseProfileHref(html, "SampleUser")).toBe("/profile/SampleUser")
+  })
+})
