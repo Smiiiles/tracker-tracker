@@ -280,7 +280,7 @@ describe("Unit3dAdapter - security", () => {
 
   // A negative buffer string must not throw out of parseBytes, or the whole poll
   // fails and the account records no snapshot.
-  it("records a negative tracker-reported buffer instead of failing the poll", async () => {
+  it("records a negative buffer computed from the totals, ignoring the site's figure", async () => {
     vi.spyOn(global, "fetch").mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -299,7 +299,7 @@ describe("Unit3dAdapter - security", () => {
 
     const stats = await adapter.fetchStats("https://aither.cc", "fake-token", "/api/user")
 
-    expect(stats.bufferBytes).toBe(BigInt(-1_352_399_302_164))
+    expect(stats.bufferBytes).toBe(BigInt(-1_352_657_000_202))
     expect(stats.bufferBytes).toBeLessThan(BigInt(0))
     // The rest of the poll survives, that was the real cost of the throw.
     expect(stats.username).toBe("DeficitUser")
@@ -530,7 +530,7 @@ describe("Unit3dAdapter - numeric byte payloads", () => {
     expect(stats.group).toBe("BluSeeder")
     expect(stats.uploadedBytes).toBe(BigInt(2_114_704_480_460))
     expect(stats.downloadedBytes).toBe(BigInt(1_041_023_858_647))
-    expect(stats.bufferBytes).toBe(BigInt(4_245_737_342_503))
+    expect(stats.bufferBytes).toBe(BigInt(1_073_680_621_813))
     expect(stats.ratio).toBeCloseTo(2.031, 3)
     expect(stats.seedingCount).toBe(600)
     expect(stats.leechingCount).toBe(0)
@@ -538,7 +538,7 @@ describe("Unit3dAdapter - numeric byte payloads", () => {
     expect(stats.hitAndRuns).toBe(0)
   })
 
-  it("keeps the sign on a numeric deficit buffer", async () => {
+  it("keeps the sign on a numeric deficit computed from the totals", async () => {
     vi.spyOn(global, "fetch").mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -557,7 +557,7 @@ describe("Unit3dAdapter - numeric byte payloads", () => {
 
     const stats = await adapter.fetchStats("https://blutopia.cc", "fake-token", "/api/user")
 
-    expect(stats.bufferBytes).toBe(BigInt(-1_352_399_302_164))
+    expect(stats.bufferBytes).toBe(BigInt(-1_352_261_931_008))
     expect(stats.seedbonus).toBe(100)
     // The rest of the poll survives alongside it.
     expect(stats.username).toBe("DeficitUser")
@@ -747,7 +747,7 @@ describe("Unit3dAdapter - LST envelope (issue #214)", () => {
     // 13.14 TiB = 1314 * 1024^4 / 100, rounded half-up by parseBytes
     expect(stats.uploadedBytes).toBe(BigInt(14_447_582_788_977))
     expect(stats.downloadedBytes).toBe(BigInt(1_044_536_046_387))
-    expect(stats.bufferBytes).toBe(BigInt(35_063_425_809_777))
+    expect(stats.bufferBytes).toBe(BigInt(13_403_046_742_590))
     expect(stats.ratio).toBeCloseTo(13.83, 2)
     expect(stats.seedingCount).toBe(520)
     expect(stats.leechingCount).toBe(1)
@@ -855,7 +855,7 @@ describe("Unit3dAdapter.fetchRaw", () => {
         { username: "JohnDoe", uploaded: "1 GiB" },
         'Unexpected response from aither.cc: missing "downloaded", "buffer"; top-level keys: username, uploaded',
       ],
-      [{ ...USER, buffer: "plenty" }, 'Invalid byte format: "plenty"'],
+      [{ ...USER, uploaded: "plenty" }, 'Invalid byte format: "plenty"'],
     ] as const) {
       vi.spyOn(global, "fetch").mockResolvedValueOnce({
         ok: true,

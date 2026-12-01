@@ -1,17 +1,12 @@
 // src/lib/tracker-platforms/adapters/unit3d.ts
 //
-// Functions: isUnlimitedBuffer, toBytes, toNumber, toSignedBytes, isPlainObject,
+// Functions: toBytes, toNumber, isPlainObject,
 //            missingByteFields, quoteList, describeKeys, readApiKeyExpiry,
 //            unwrapUnit3dResponse, readUnit3dUser, readAuthStyle, rememberAuthStyle,
 //            dateOnly, readLastAccess, buildRequest, unit3dFetch, Unit3dAdapter
 
-import {
-  computeBufferBytes,
-  computeRatio,
-  floatBytesToBigInt,
-  signedFloatBytesToBigInt,
-} from "@/lib/data-transforms"
-import { parseBytes, parseSignedBytes } from "@/lib/parser"
+import { computeBufferBytes, computeRatio, floatBytesToBigInt } from "@/lib/data-transforms"
+import { parseBytes } from "@/lib/parser"
 import { validateHeaderToken } from "@/lib/tracker-credentials/header-token"
 import type {
   DebugApiCall,
@@ -24,15 +19,6 @@ import type {
 import { adapterRequest } from "../helpers/adapter-fetch"
 import { presentClass } from "../helpers/class-name"
 import { pollError } from "../helpers/poll-error"
-
-/** True when a UNIT3D build reports an unbounded buffer rather than a byte value. */
-function isUnlimitedBuffer(raw: string | number): boolean {
-  // Only the humanized string form can say "unbounded", JSON has no literal
-  // for Infinity, so a numeric buffer is always a real byte count.
-  if (typeof raw !== "string") return false
-  const trimmed = raw?.trim().toLowerCase() ?? ""
-  return trimmed === "∞" || trimmed === "-∞" || trimmed === "inf" || trimmed === "-inf"
-}
 
 // ---------------------------------------------------------------------------
 // Older UNIT3D builds humanize them ("500.25 GiB"); newer ones (Blutopia,
@@ -54,11 +40,6 @@ function toNumber(value: string | number | undefined): number | null {
   if (value == null) return null
   const parsed = typeof value === "number" ? value : Number.parseFloat(value)
   return Number.isFinite(parsed) ? parsed : null
-}
-
-/** Signed byte field (buffer only), a deficit account must keep its sign. */
-function toSignedBytes(value: string | number): bigint {
-  return typeof value === "number" ? signedFloatBytesToBigInt(value) : parseSignedBytes(value)
 }
 
 interface Unit3dApiResponse {
@@ -281,18 +262,9 @@ function readUnit3dUser(data: unknown, hostname: string): Unit3dUser {
     apiKeyExpiresAt,
     uploadedBytes,
     downloadedBytes,
-    // Some UNIT3D builds (i.e. Zenith) report an unlimited buffer as "∞",
-    // which parseBytes rejects. Derive it from the totals instead: the same
-    // fallback avistaz.ts uses.
-    //
-    // Otherwise parse it signed: buffer is the one field here that can
-    // legitimately arrive negative ("-1.23 TiB"), and plain parseBytes throws
-    // on a leading minus, which fails the whole poll (uploaded, downloaded
-    // and every other stat with it) instead of recording one negative value.
-    // parseBytes stays strict for every other caller.
-    bufferBytes: isUnlimitedBuffer(user.buffer)
-      ? computeBufferBytes(uploadedBytes, downloadedBytes)
-      : toSignedBytes(user.buffer),
+    // Upload minus download, like every other adapter. The site's own buffer
+    // figure is ignored: some builds report "∞" and others a ratio-scaled value.
+    bufferBytes: computeBufferBytes(uploadedBytes, downloadedBytes),
   }
 }
 
