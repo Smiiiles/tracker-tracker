@@ -1,3 +1,29 @@
+## What this fork changes
+
+This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tracker-tracker) with [rednato25's fork](https://github.com/rednato25/tracker-tracker) merged in, plus a few changes of its own. Where both projects changed the same thing, upstream's behaviour wins and the fork's feature is folded into it. Everything below differs from upstream.
+
+### From [rednato25's fork](https://github.com/rednato25/tracker-tracker)
+
+- **Database migrations**: reviewed, checksummed SQL migrations run at startup instead of `drizzle-kit push`, with an advisory lock, a ledger and baseline adoption.
+- **Backups**: backup format v2 with a dry-run preview, credential re-encryption and more tables carried across a restore.
+- **Ranks and pathways**: structured class ladders, a rank overview with progression rows and per-tracker checks, rank goals with upload estimates, and tracker pathways with pinned routes and proof accounts.
+- **Logins**: a login deadline ring on every card, detected or manually marked last logins with their source, and alerts when a login is due.
+- **Profile reading**: opt-in daily reads of tracker profile pages for values the API lacks, such as seed size, seeding points and average seed time.
+- **Notifications**: scheduled digests, quiet hours, Telegram delivery and alerts for a reached target or a ratio near the minimum.
+- **Integrations**: read-only integration API with scoped tokens.
+- **Dashboard**: the Cold Vault design, a first viewport built around totals, the account register and What's next, without the 3D charts.
+- **Trackers**: added adapters and registry entries, including APIME (RetroFlix, SpeedApp), FileIplay, HD-Space, Lat-Team, NordicQuality, CZTeam, TeamHD, M-Team and more, plus retries with backoff for failure-paused trackers.
+
+### Added here
+
+- TL Points are read in every locale format, and the TorrentLeech join date is read from the profile ([upstream #324](https://github.com/jordanlambrecht/tracker-tracker/pull/324), [rednato25 #110](https://github.com/rednato25/tracker-tracker/pull/110)).
+- The AvistaZ ratio bar is read in the ExoticaZ layout ([upstream #326](https://github.com/jordanlambrecht/tracker-tracker/pull/326), [rednato25 #111](https://github.com/rednato25/tracker-tracker/pull/111)).
+- FileIplay profile links with a numeric id are accepted ([rednato25 #112](https://github.com/rednato25/tracker-tracker/pull/112)).
+- Class ladders for AnimeZ, ExoticaZ and DarkPeers ([rednato25 #113](https://github.com/rednato25/tracker-tracker/pull/113)).
+- TorrentTrader and Milkie platforms with 0DayFiles, ExecuteOrder66, ILoveTorzz and Milkie ([upstream #325](https://github.com/jordanlambrecht/tracker-tracker/pull/325), [rednato25 #114](https://github.com/rednato25/tracker-tracker/pull/114)).
+- The UNIT3D buffer is computed as upload minus download, like every other adapter, instead of taking the site's figure.
+- A ratio at or above the required ratio counts as healthy. There is no amber "Above minimum" level.
+
 ![CI](https://github.com/jordanlambrecht/tracker-tracker/actions/workflows/ci.yml/badge.svg)
 ![Version](https://img.shields.io/github/package-json/v/jordanlambrecht/tracker-tracker)
 ![Self-Hosted](https://img.shields.io/badge/self--hosted-Docker-2496ed)
