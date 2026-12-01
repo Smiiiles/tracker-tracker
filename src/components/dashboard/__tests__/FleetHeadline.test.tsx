@@ -20,8 +20,6 @@ function fleet(ratioChange: number | null, overrides: Record<string, unknown> = 
 
 const card = (label: string) => screen.getByTestId(`stat-card-${label}`)
 
-
-
 describe("FleetHeadline ratio change", () => {
   it("shows no change, without a sign, when the ratio did not move", () => {
     render(<FleetHeadline fleet={fleet(0)} />)

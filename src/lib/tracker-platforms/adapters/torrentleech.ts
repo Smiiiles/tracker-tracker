@@ -1,7 +1,7 @@
 // src/lib/tracker-platforms/adapters/torrentleech.ts
 //
 // Functions: parseTlCredentials, login, textAfterNode, firstText, topBarCell, parenCount,
-//            parenSize, trailingCount, parseTlProfile, fetchHtml, withTlSession, TorrentleechAdapter
+//            parenSize, trailingCount, parseTlPoints, tlJoinedDate, parseTlProfile, fetchHtml, withTlSession, TorrentleechAdapter
 
 import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser"
 import { computeBufferBytes, computeRatio } from "@/lib/data-transforms"

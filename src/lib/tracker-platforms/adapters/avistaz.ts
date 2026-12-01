@@ -152,7 +152,9 @@ export function parseAvistazProfile(
 
   const listItems = Array.from(ratioBar.querySelectorAll("ul.list-inline > li"))
   // ExoticaZ (BS4) lays the bar out as div.d-inline-block cells, not a list.
-  const items = listItems.length ? listItems : Array.from(ratioBar.querySelectorAll("div.d-inline-block"))
+  const items = listItems.length
+    ? listItems
+    : Array.from(ratioBar.querySelectorAll("div.d-inline-block"))
   const userGroups = ratioBar.querySelectorAll("span.user-group")
 
   // Username: BS3 uses span.badge-user in the ratio bar, BS5 omits it.
@@ -171,7 +173,7 @@ export function parseAvistazProfile(
       : userGroups.length >= 2
         ? userGroups[1]
         : (doc.querySelector('a[aria-label="Open user menu"] .small.text-muted') ??
-        doc.querySelector(".badge.bg-secondary-lt, .badge-extra.badge-sm"))
+          doc.querySelector(".badge.bg-secondary-lt, .badge-extra.badge-sm"))
   const group = groupEl?.textContent?.trim() || null
 
   // Upload / download / seeding / leeching / bonus from tooltip-titled items
