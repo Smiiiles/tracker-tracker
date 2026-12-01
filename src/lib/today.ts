@@ -282,7 +282,6 @@ export async function computeTodayAtAGlance(
   let fleetUploadDelta = 0n
   let fleetDownloadDelta = 0n
   let fleetBufferDelta = 0n
-  let fleetSeedbonusChange = 0
 
   // Weighted average of ratio change: sum(ratioChange * uploadDelta) / sum(uploadDelta)
   let weightedRatioSum = 0
@@ -292,7 +291,6 @@ export async function computeTodayAtAGlance(
     fleetUploadDelta += delta.uploadDelta
     fleetDownloadDelta += delta.downloadDelta
     fleetBufferDelta += delta.bufferDelta
-    fleetSeedbonusChange += delta.seedbonusChange ?? 0
 
     // An account infinite at either end of the day has no finite ratio change,
     // and one NaN or Infinity would void the whole fleet figure.
@@ -444,7 +442,6 @@ export async function computeTodayAtAGlance(
       downloadDelta: fleetDownloadDelta.toString(),
       bufferDelta: fleetBufferDelta.toString(),
       ratioChange: fleetRatioChange,
-      seedbonusChange: fleetSeedbonusChange,
       uploadDeltaYesterday: yesterdayFleetUpload !== null ? yesterdayFleetUpload.toString() : null,
       downloadDeltaYesterday:
         yesterdayFleetDownload !== null ? yesterdayFleetDownload.toString() : null,

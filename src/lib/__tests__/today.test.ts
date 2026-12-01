@@ -463,7 +463,7 @@ describe("computeTodayAtAGlance on the day a tracker starts reporting its bonus"
     expect(result.trackers[0].seedbonusChange).toBe(200)
   })
 
-  it("keeps bonus changes per tracker beside the fleet sum", async () => {
+  it("keeps bonus changes per tracker instead of summing one fleet figure", async () => {
     const now = Date.now()
     const first = makeTracker(1)
     const second = makeTracker(2)
@@ -493,7 +493,7 @@ describe("computeTodayAtAGlance on the day a tracker starts reporting its bonus"
 
     const result = await computeTodayAtAGlance()
     expect(result.trackers.map((tracker) => tracker.seedbonusChange)).toEqual([200, 40])
-    expect(result.fleet.seedbonusChange).toBe(240)
+    expect(result.fleet).not.toHaveProperty("seedbonusChange")
   })
 
   it("leaves a tracker with fewer than two bonus readings null", async () => {
@@ -1123,7 +1123,7 @@ describe("computeTodayAtAGlance — yesterday", () => {
 
     const result = await computeTodayAtAGlance("yesterday")
 
-    expect(result.fleet.seedbonusChange).toBe(300)
+    expect(result.trackers[0].seedbonusChange).toBe(300)
   })
 
   it("books no bonus for yesterday when the earlier checkpoint has none", async () => {
@@ -1137,7 +1137,7 @@ describe("computeTodayAtAGlance — yesterday", () => {
 
     const result = await computeTodayAtAGlance("yesterday")
 
-    expect(result.fleet.seedbonusChange).toBe(0)
+    expect(result.trackers[0].seedbonusChange).toBeNull()
   })
 
   it("reports no movement for a tracker missing the checkpoint before yesterday", async () => {
@@ -1197,7 +1197,7 @@ describe("computeTodayAtAGlance — output shape", () => {
     expect(result.fleet).toHaveProperty("downloadDelta")
     expect(result.fleet).toHaveProperty("bufferDelta")
     expect(result.fleet).toHaveProperty("ratioChange")
-    expect(result.fleet).toHaveProperty("seedbonusChange")
+    expect(result.fleet).not.toHaveProperty("seedbonusChange")
     expect(result.fleet).toHaveProperty("uploadDeltaYesterday")
     expect(result.fleet).toHaveProperty("downloadDeltaYesterday")
     expect(result.fleet).toHaveProperty("bufferDeltaYesterday")

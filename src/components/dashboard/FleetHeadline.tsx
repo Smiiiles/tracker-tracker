@@ -1,18 +1,11 @@
 ﻿// src/components/dashboard/FleetHeadline.tsx
 "use client"
 
-import {
-  DownloadArrowIcon,
-  RatioIcon,
-  ShieldIcon,
-  StarIcon,
-  UploadArrowIcon,
-} from "@/components/ui/Icons"
+import { DownloadArrowIcon, RatioIcon, ShieldIcon, UploadArrowIcon } from "@/components/ui/Icons"
 import { StatCard } from "@/components/ui/StatCard"
 import { computePctChange } from "@/lib/data-transforms"
 import {
   formatBytesFromString,
-  formatCount,
   formatPercent,
   formatSignedChange,
   splitValueUnit,
@@ -38,17 +31,12 @@ export function FleetHeadline({ fleet, day = "today" }: FleetHeadlineProps) {
   // No upload yet today leaves nothing to measure the ratio change against
   const ratio = fleet.ratioChange === null ? null : formatSignedChange(fleet.ratioChange, 4)
 
-  const seedbonusDisplay =
-    fleet.seedbonusChange === null
-      ? "0"
-      : formatSignedChange(Math.trunc(fleet.seedbonusChange), 0, formatCount).text
-
   const uploadPct = computePctChange(fleet.uploadDelta, fleet.uploadDeltaYesterday)
   const downloadPct = computePctChange(fleet.downloadDelta, fleet.downloadDeltaYesterday)
   const bufferPct = computePctChange(fleet.bufferDelta, fleet.bufferDeltaYesterday)
 
   return (
-    <div className="grid w-full min-w-0 grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+    <div className="grid w-full min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
       <StatCard
         className="min-w-0"
         label="Upload gained"
@@ -92,15 +80,6 @@ export function FleetHeadline({ fleet, day = "today" }: FleetHeadlineProps) {
               : "var(--color-neutral)"
         }
         icon={<RatioIcon width="16" height="16" />}
-      />
-
-      <StatCard
-        className="min-w-0"
-        label="Bonus gained"
-        value={seedbonusDisplay}
-        unit="pts"
-        accentColor="var(--color-violet)"
-        icon={<StarIcon width="16" height="16" />}
       />
     </div>
   )

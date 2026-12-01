@@ -25,7 +25,6 @@ function fleet(): TodayData["fleet"] {
     downloadDelta: String(1024n ** 3n),
     bufferDelta: String(1024n ** 3n),
     ratioChange: 0.25,
-    seedbonusChange: null,
     uploadDeltaYesterday: null,
     downloadDeltaYesterday: null,
     bufferDeltaYesterday: null,
@@ -95,9 +94,9 @@ function data(overrides: Partial<TodayData> = {}): TodayData {
 }
 
 describe("fleet headline", () => {
-  it("renders the fleet bonus tile beside the transfer tiles", () => {
+  it("does not render a summed bonus tile", () => {
     render(<FleetHeadline fleet={fleet()} />)
-    expect(screen.getByText("Bonus gained")).toBeInTheDocument()
+    expect(screen.queryByText("Bonus gained")).not.toBeInTheDocument()
     expect(screen.getByText("Upload gained")).toBeInTheDocument()
     expect(screen.getByText("Download gained")).toBeInTheDocument()
     expect(screen.getByText("Buffer change")).toBeInTheDocument()

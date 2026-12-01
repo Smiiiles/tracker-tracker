@@ -225,7 +225,6 @@ export interface TodayAtAGlance {
     downloadDelta: string
     bufferDelta: string
     ratioChange: number | null
-    seedbonusChange: number | null
     uploadDeltaYesterday: string | null
     downloadDeltaYesterday: string | null
     bufferDeltaYesterday: string | null

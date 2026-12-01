@@ -11,7 +11,7 @@ This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tra
 - **Profile reading**: opt-in daily reads of tracker profile pages for values the API lacks, such as seed size, seeding points and average seed time.
 - **Notifications**: scheduled digests, quiet hours, Telegram delivery and alerts for a reached target or a ratio near the minimum.
 - **Integrations**: read-only integration API with scoped tokens.
-- **Dashboard**: the Cold Vault design, a first viewport built around totals, the account register and What's next, without the 3D charts.
+- **Dashboard**: the Cold Vault design, a first viewport built around totals, the account register and What's next, without the 3D charts. Bonus points stay per tracker, with no fleet-wide bonus total, since each tracker uses its own currency.
 - **Trackers**: added adapters and registry entries, including APIME (RetroFlix, SpeedApp), FileIplay, HD-Space, Lat-Team, NordicQuality, CZTeam, TeamHD, M-Team and more, plus retries with backoff for failure-paused trackers.
 
 ### Added here

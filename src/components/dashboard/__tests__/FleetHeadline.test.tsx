@@ -10,7 +10,6 @@ function fleet(ratioChange: number | null, overrides: Record<string, unknown> = 
     downloadDelta: "0",
     bufferDelta: "0",
     ratioChange,
-    seedbonusChange: 0,
     uploadDeltaYesterday: null,
     downloadDeltaYesterday: null,
     bufferDeltaYesterday: null,
@@ -107,28 +106,5 @@ describe("FleetHeadline other changes", () => {
       />
     )
     expect(card("Upload gained")).toHaveTextContent("+0.3% vs the day before")
-  })
-
-  it("shows an unchanged bonus, or one under a point, without a sign", () => {
-    const { unmount } = render(<FleetHeadline fleet={fleet(null, { seedbonusChange: 0 })} />)
-    expect(card("Bonus gained")).toHaveTextContent(/^Bonus gained0pts$/)
-    unmount()
-
-    render(<FleetHeadline fleet={fleet(null, { seedbonusChange: 0.4 })} />)
-    expect(card("Bonus gained")).toHaveTextContent(/^Bonus gained0pts$/)
-  })
-
-  it("shows a missing bonus change as 0, without a sign", () => {
-    render(<FleetHeadline fleet={fleet(null, { seedbonusChange: null })} />)
-    expect(card("Bonus gained")).toHaveTextContent(/^Bonus gained0pts$/)
-  })
-
-  it("keeps the sign of a bonus change", () => {
-    const { unmount } = render(<FleetHeadline fleet={fleet(null, { seedbonusChange: 12.7 })} />)
-    expect(card("Bonus gained")).toHaveTextContent("+12")
-    unmount()
-
-    render(<FleetHeadline fleet={fleet(null, { seedbonusChange: -1234.5 })} />)
-    expect(card("Bonus gained")).toHaveTextContent("-1,234")
   })
 })
