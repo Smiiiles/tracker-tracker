@@ -141,6 +141,7 @@ describe("TrackerRegister transfer metrics", () => {
       />
     )
     expect(screen.getAllByTitle("The tracker didn't report this.").length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText("snapshot age unknown")).not.toBeInTheDocument()
   })
 
   it("marks a stale snapshot while keeping the stored values and age explanation", () => {

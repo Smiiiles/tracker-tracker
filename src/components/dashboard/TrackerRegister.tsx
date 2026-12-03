@@ -104,7 +104,7 @@ function readMetric(
     return {
       text: "\u2014",
       title: snapshot.hasStats ? "The tracker didn't report this." : "No data yet.",
-      marker: "?",
+      marker: null,
     }
   }
 
@@ -136,7 +136,8 @@ function MetricValue({
   color: string
   metric: string
 }) {
-  const resolvedColor = readout.marker === "?" ? "var(--color-tertiary)" : color
+  const resolvedColor =
+    readout.marker === "?" || readout.text === "\u2014" ? "var(--color-tertiary)" : color
   return (
     <span
       className="inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums"
