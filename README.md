@@ -23,7 +23,8 @@ This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tra
 - TorrentTrader and Milkie platforms with 0DayFiles, ExecuteOrder66, ILoveTorzz and Milkie ([upstream #325](https://github.com/jordanlambrecht/tracker-tracker/pull/325), [rednato25 #114](https://github.com/rednato25/tracker-tracker/pull/114)).
 - The UNIT3D buffer is computed as upload minus download, like every other adapter, instead of taking the site's figure.
 - A ratio at or above the required ratio counts as healthy. There is no amber "Above minimum" level.
-- Login timers respect trackers that keep seeding accounts active: while enough torrents are seeding, the timer never warns or reads overdue. Set for DarkPeers, DreadVault and OnlyEncodes, and DreadVault gets its 90-day interval.
+- Login timers respect trackers that keep seeding accounts active: while enough torrents are seeding, the timer never warns or reads overdue. Set for BitPorn, DarkPeers, DreadVault and OnlyEncodes, and DreadVault gets its 90-day interval.
+- BitPorn as a UNIT3D tracker, with its class ladder and seeding rules.
 
 ![CI](https://github.com/jordanlambrecht/tracker-tracker/actions/workflows/ci.yml/badge.svg)
 ![Version](https://img.shields.io/github/package-json/v/jordanlambrecht/tracker-tracker)

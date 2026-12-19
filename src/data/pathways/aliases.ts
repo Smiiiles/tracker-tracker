@@ -70,6 +70,7 @@ export const PATHWAYS_TRACKER_ALIASES: Readonly<Record<string, string>> = {
  * coverage test fails if a tracker is missing without being listed here.
  */
 export const PATHWAYS_UNMATCHED_REGISTRY_SLUGS: readonly string[] = [
+  "bitporn",
   "c411",
   "carpt",
   "dreadvault",
