@@ -58,6 +58,7 @@ export * from "./phoenixproject"
 export * from "./portugas"
 export * from "./privatehd"
 export * from "./racing4everyone"
+export * from "./rastastugan"
 export * from "./redacted"
 export * from "./reelflix"
 export * from "./retroflix"
@@ -137,6 +138,7 @@ import { phoenixproject } from "./phoenixproject"
 import { portugas } from "./portugas"
 import { privatehd } from "./privatehd"
 import { racing4everyone } from "./racing4everyone"
+import { rastastugan } from "./rastastugan"
 import { redacted } from "./redacted"
 import { reelflix } from "./reelflix"
 import { retroflix } from "./retroflix"
@@ -214,6 +216,7 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   portugas,
   privatehd,
   racing4everyone,
+  rastastugan,
   redacted,
   reelflix,
   retroflix,

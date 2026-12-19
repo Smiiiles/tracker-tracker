@@ -40,6 +40,7 @@ export const PATHWAYS_TRACKER_ALIASES: Readonly<Record<string, string>> = {
   MyAnonamouse: "myanonamouse",
   Nebulance: "nebulance",
   NordicQuality: "nordicq",
+  Rastastugan: "rastastugan",
   OldToonsWorld: "oldtoons",
   "OnlyEncodes+": "onlyencodes",
   Orpheus: "orpheus",

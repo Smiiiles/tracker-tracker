@@ -23,8 +23,10 @@ This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tra
 - TorrentTrader and Milkie platforms with 0DayFiles, ExecuteOrder66, ILoveTorzz and Milkie ([upstream #325](https://github.com/jordanlambrecht/tracker-tracker/pull/325), [rednato25 #114](https://github.com/rednato25/tracker-tracker/pull/114)).
 - The UNIT3D buffer is computed as upload minus download, like every other adapter, instead of taking the site's figure.
 - A ratio at or above the required ratio counts as healthy. There is no amber "Above minimum" level.
-- Login timers respect trackers that keep seeding accounts active: while enough torrents are seeding, the timer never warns or reads overdue. Set for BitPorn, DarkPeers, DreadVault and OnlyEncodes, and DreadVault gets its 90-day interval.
+- Login timers respect trackers that keep seeding accounts active: while enough torrents are seeding, the timer never warns or reads overdue. Set for BitPorn, DarkPeers, DreadVault, OnlyEncodes and Rastastugan, and DreadVault gets its 90-day interval.
 - BitPorn as a UNIT3D tracker, with its class ladder, seeding rules and profile reading for account age, average seed time and seed size.
+- Rastastugan as a UNIT3D tracker, with its class ladder, seeding rules and profile reading.
+- IPTorrents has no login deadline, as its FAQ no longer lists one.
 - The HD-Space adapter reads the site's December 2026 redesign.
 
 ![CI](https://github.com/jordanlambrecht/tracker-tracker/actions/workflows/ci.yml/badge.svg)

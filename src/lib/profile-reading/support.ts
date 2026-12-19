@@ -15,6 +15,7 @@ export const PROFILE_READING_SLUGS = [
   "yuscene",
   "portugas",
   "nordicq",
+  "rastastugan",
   "latteam",
   "dreadvault",
   "retromoviesclub",

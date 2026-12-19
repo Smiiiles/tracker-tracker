@@ -101,13 +101,12 @@ export const iptorrents: TrackerRegistryEntry = {
   notableMembers: [],
 
   // ── Rules ───────────────────────────────────────────────────────────
-  // faq #26: accounts are pruned after 1 month without a visit (User) or 3
-  // months (Power User); /rules says every 89 days for all members. The User
-  // figure is used, since warning early is the safe direction.
+  // The FAQ says accounts are not deleted for staying away. Only a User account
+  // that has never uploaded or downloaded is disabled, 90 days after joining.
   rules: {
     minimumRatio: 1.0,
     seedTimeHours: 336,
-    loginIntervalDays: 30,
+    loginIntervalDays: 0,
   },
 
   // ── Status ──────────────────────────────────────────────────────────

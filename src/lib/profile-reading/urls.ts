@@ -21,6 +21,7 @@ export function profilePageUrl(
     registrySlug === "yuscene" ||
     registrySlug === "portugas" ||
     registrySlug === "nordicq" ||
+    registrySlug === "rastastugan" ||
     registrySlug === "latteam" ||
     registrySlug === "dreadvault" ||
     registrySlug === "retromoviesclub" ||
