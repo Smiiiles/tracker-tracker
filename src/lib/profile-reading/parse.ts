@@ -6,7 +6,8 @@
 // UNIT3D (Upload.cx, OnlyEncodes, seedpool, Yu-Scene, NordicQuality and the
 // Spanish-language Lat-Team) and Portugas share the key-value profile layout.
 // Zenith prints its current values after "You:" on the groups page. V3X puts
-// level and XP on the profile page when it shows them.
+// level and XP on the profile page when it shows them. BitPorn renders its
+// profile in the browser, so its JSON profile endpoint is read instead.
 
 import { parse as parseHtml } from "node-html-parser"
 import { localDateStr, trackerDateStr } from "@/lib/formatters"
@@ -20,7 +21,7 @@ import {
 type HtmlDocument = ReturnType<typeof parseHtml>
 
 export interface ProfilePageRead {
-  layout: "unit3d" | "zenith" | "v3x"
+  layout: "unit3d" | "zenith" | "v3x" | "bitporn"
   values: ProfileReadValues
 }
 
@@ -434,6 +435,35 @@ export function parseV3xProfilePage(html: string): ProfileReadValues {
   return values
 }
 
+/** BitPorn's `/api/profile/<username>` body. Sizes are bytes, durations seconds. */
+export function parseBitpornProfile(json: string): ProfileReadValues {
+  let body: unknown
+  try {
+    body = JSON.parse(json)
+  } catch {
+    return {}
+  }
+  const profile = (body as { profile?: { joined?: unknown; stats?: Record<string, unknown> } })
+    ?.profile
+  const count = (raw: unknown): number | undefined =>
+    typeof raw === "number" && Number.isSafeInteger(Math.round(raw)) && raw >= 0
+      ? Math.round(raw)
+      : undefined
+
+  const values: ProfileReadValues = {}
+  const seedSizeBytes = count(profile?.stats?.seeding_size)
+  if (seedSizeBytes !== undefined) values.seedSizeBytes = seedSizeBytes
+  const averageSeedTimeSeconds = count(profile?.stats?.avg_seedtime)
+  if (averageSeedTimeSeconds !== undefined) values.averageSeedTimeSeconds = averageSeedTimeSeconds
+  const uploads = count(profile?.stats?.uploads)
+  if (uploads !== undefined) values.uploads = uploads
+  if (typeof profile?.joined === "string") {
+    const joinedAt = profile.joined.match(/^(\d{4}-\d{2}-\d{2})(?:[ T]|$)/)?.[1]
+    if (joinedAt) values.joinedAt = joinedAt
+  }
+  return values
+}
+
 export function parseProfilePage(
   registrySlug: string | null | undefined,
   html: string,
@@ -446,6 +476,10 @@ export function parseProfilePage(
   if (registrySlug === "v3x") {
     const values = parseV3xProfilePage(html)
     return Object.keys(values).length > 0 ? { layout: "v3x", values } : null
+  }
+  if (registrySlug === "bitporn") {
+    const values = parseBitpornProfile(html)
+    return Object.keys(values).length > 0 ? { layout: "bitporn", values } : null
   }
   const values = parseUnit3dProfilePage(html, now)
   return Object.keys(values).length > 0 ? { layout: "unit3d", values } : null

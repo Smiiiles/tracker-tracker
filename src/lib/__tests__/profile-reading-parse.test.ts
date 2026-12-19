@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  parseBitpornProfile,
   parseDurationSeconds,
   parseProfilePage,
   parseUnit3dProfilePage,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/profile-reading/parse"
 import { joinedAtFor, readProfilePageOnce } from "@/lib/profile-reading/read"
 import type { ProfileReadRecord } from "@/lib/profile-reading/types"
-import { looksLikeLoginPage } from "@/lib/profile-reading/urls"
+import { looksLikeLoginPage, profilePageUrl } from "@/lib/profile-reading/urls"
 
 const TiB = 1024 ** 4
 const GiB = 1024 ** 3
@@ -287,6 +288,42 @@ describe("one page, one decision", () => {
       expect(parseProfilePage(slug, fixture(`${slug}-profile.html`))?.layout).toBe("unit3d")
     }
     expect(parseProfilePage("uploadcx", "<html><body>no stats here</body></html>")).toBeNull()
+  })
+})
+
+describe("BitPorn JSON profile", () => {
+  const body = JSON.stringify({
+    forum_posts: [],
+    profile: {
+      joined: "2026-03-04T00:54:05.379705+01:00",
+      stats: { uploads: 3, seeding_size: 2 * GiB, avg_seedtime: 5 * DAY, seedtime: 20 * DAY },
+    },
+  })
+
+  it("reads seed size, average seed time, uploads and the join date", () => {
+    expect(parseProfilePage("bitporn", body)).toEqual({
+      layout: "bitporn",
+      values: {
+        seedSizeBytes: 2 * GiB,
+        averageSeedTimeSeconds: 5 * DAY,
+        uploads: 3,
+        joinedAt: "2026-03-04",
+      },
+    })
+  })
+
+  it("keeps a zero, and reports a body without the fields as a changed page", () => {
+    const zero = JSON.stringify({ profile: { stats: { avg_seedtime: 0 } } })
+    expect(parseBitpornProfile(zero)).toEqual({ averageSeedTimeSeconds: 0 })
+    expect(parseProfilePage("bitporn", "{}")).toBeNull()
+    expect(parseProfilePage("bitporn", "null")).toBeNull()
+    expect(parseProfilePage("bitporn", "<!doctype html><html></html>")).toBeNull()
+  })
+
+  it("reads the JSON endpoint, not the browser-rendered page", () => {
+    expect(profilePageUrl("bitporn", "https://bitporn.eu/", "some user")).toBe(
+      "https://bitporn.eu/api/profile/some%20user"
+    )
   })
 })
 

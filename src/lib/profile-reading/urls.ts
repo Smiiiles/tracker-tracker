@@ -13,6 +13,7 @@ export function profilePageUrl(
   if (registrySlug === "zenith") return `${root}/groups`
   const encoded = encodeURIComponent(username)
   if (registrySlug === "v3x") return `${root}/u/${encoded}`
+  if (registrySlug === "bitporn") return `${root}/api/profile/${encoded}`
   if (
     registrySlug === "uploadcx" ||
     registrySlug === "onlyencodes" ||

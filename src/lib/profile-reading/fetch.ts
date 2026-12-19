@@ -38,6 +38,11 @@ const g = globalThis as typeof globalThis & {
   __profileReadInFlight?: boolean
 }
 
+/** A JSON profile endpoint answers an expired session with a 401, not a login redirect. */
+function isUnauthorized(err: unknown): boolean {
+  return /^Tracker API error: 401\b/.test(errMsg(err))
+}
+
 /**
  * Reads every enabled tracker whose last attempt is at least 24 hours old and
  * whose last outcome did not stop reading. Sequential on purpose: this is one
@@ -160,7 +165,7 @@ export async function runProfileReads(
         )
       } catch (err) {
         const next =
-          err instanceof SessionExpiredError
+          err instanceof SessionExpiredError || isUnauthorized(err)
             ? profileReadStopped(
                 previous,
                 now.toISOString(),

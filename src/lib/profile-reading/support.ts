@@ -19,6 +19,7 @@ export const PROFILE_READING_SLUGS = [
   "dreadvault",
   "retromoviesclub",
   "seedcore",
+  "bitporn",
   "zenith",
   "v3x",
 ] as const
