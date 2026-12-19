@@ -214,7 +214,7 @@ export function parseHdspaceProfile(html: string, hostname: string): TrackerStat
   const text = visibleText(html)
 
   // "Welcome back deusx (Logout)" in the header; the panel repeats it as "User: deusx".
-  const welcome = text.match(/Welcome back\s+(.+?)\s+\(Logout\)/i)
+  const welcome = text.match(/Welcome back\s+(.+?)\s+(?:\(?Logout\b|Rank:)/i)
   const userRow = text.match(/\bUser:\s*(\S+)\s+Rank:/i)
   const username = (welcome?.[1] ?? userRow?.[1] ?? "").trim()
   if (!username) {
@@ -227,7 +227,7 @@ export function parseHdspaceProfile(html: string, hostname: string): TrackerStat
   const downloadedBytes = bytesAfterLabel(text, "DL", hostname)
 
   const rank = text.match(
-    /\bRank:\s*([A-Za-z][A-Za-z. ]*?)\s+(?:UP:|DL:|Bonus:|Joined|Last|Active)/i
+    /\bRank:\s*([A-Za-z][A-Za-z. ]*?)\s+(?:UP:|DL:|Bonus:|Joined|Last|Active|Logout)/i
   )
   const group = presentClass(rank?.[1])
 
@@ -237,9 +237,10 @@ export function parseHdspaceProfile(html: string, hostname: string): TrackerStat
   // "Active Torrents : <seed icon> 16 <leech icon> 0"; the icons leave two
   // integers once tags are stripped. One integer is a partial header, so the
   // missing side stays null rather than being reported as zero.
-  const active = text.match(/Active Torrents\s*:\s*(\d[\d,]*)\s+(\d[\d,]*)/i)
-  const seedingCount = tryParseCount(active?.[1]) ?? null
-  const leechingCount = tryParseCount(active?.[2]) ?? null
+  const idle = /Active Torrents\s*:?\s*None\b/i.test(text)
+  const active = text.match(/Active Torrents\s*:?\s*(\d[\d,]*)\s+(\d[\d,]*)/i)
+  const seedingCount = idle ? 0 : (tryParseCount(active?.[1]) ?? null)
+  const leechingCount = idle ? 0 : (tryParseCount(active?.[2]) ?? null)
 
   const joinedDate = dateAfterLabels(text, [
     "joined on",

@@ -74,6 +74,16 @@ describe("parseHdspaceProfile", () => {
     expect(stats.freeleechTokens).toBeNull()
   })
 
+  it("reads the December 2026 header: no parentheses, rank before Logout, no active torrents", () => {
+    const html = `<html><body><div>Welcome back <b>deusx</b> <span>Rank: HD Spacer</span> <a href="logout.php">Logout</a></div>
+<div>UP: 22.01 GB</div><div>DL: 10.90 MB</div><div>Active Torrents <b>None</b></div></body></html>`
+    const stats = parseHdspaceProfile(html, "hd-space.org")
+    expect(stats.username).toBe("deusx")
+    expect(stats.group).toBe("HD Spacer")
+    expect(stats.seedingCount).toBe(0)
+    expect(stats.leechingCount).toBe(0)
+  })
+
   it("derives Infinity for a zero-download account", () => {
     const stats = parseHdspaceProfile(
       PANEL_HTML.replace("DL: 10.90 MB", "DL: 0.00 KB"),

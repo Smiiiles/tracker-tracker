@@ -25,6 +25,7 @@ This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tra
 - A ratio at or above the required ratio counts as healthy. There is no amber "Above minimum" level.
 - Login timers respect trackers that keep seeding accounts active: while enough torrents are seeding, the timer never warns or reads overdue. Set for BitPorn, DarkPeers, DreadVault and OnlyEncodes, and DreadVault gets its 90-day interval.
 - BitPorn as a UNIT3D tracker, with its class ladder and seeding rules.
+- The HD-Space adapter reads the site's December 2026 redesign.
 
 ![CI](https://github.com/jordanlambrecht/tracker-tracker/actions/workflows/ci.yml/badge.svg)
 ![Version](https://img.shields.io/github/package-json/v/jordanlambrecht/tracker-tracker)
