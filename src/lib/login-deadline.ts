@@ -6,6 +6,24 @@
 
 import { formatDate } from "@/lib/formatters"
 
+const SEEDING_FRESH_MS = 24 * 60 * 60 * 1000
+
+/**
+ * True when the tracker exempts seeding accounts from its inactivity rule and
+ * the account is seeding enough. An old poll proves nothing about today, so it
+ * never counts.
+ */
+export function isSafeWhileSeeding(input: {
+  required: number | null | undefined
+  seedingCount: number | null | undefined
+  lastPolledAt: string | Date | null | undefined
+  now: Date
+}): boolean {
+  if (!input.required || input.seedingCount == null || !input.lastPolledAt) return false
+  const age = input.now.getTime() - new Date(input.lastPolledAt).getTime()
+  return input.seedingCount >= input.required && age <= SEEDING_FRESH_MS
+}
+
 export type LoginTone = "ok" | "warn" | "crit" | "muted"
 
 export interface LoginDeadline {
@@ -15,6 +33,8 @@ export interface LoginDeadline {
   lastLoginDays: number | null
   dueInDays: number | null
   overdueDays: number | null
+  /** Seeding holds off the disable. The count still runs, but nothing warns or alerts. */
+  safeWhileSeeding: boolean
   /** Calendar due date as YYYY-MM-DD, or null when it cannot be known. */
   dueAt: string | null
   tone: LoginTone
@@ -67,6 +87,7 @@ function pluralDays(count: number): string {
 export function readLoginDeadline(input: {
   lastAccessAt: string | null | undefined
   intervalDays: number | null | undefined
+  safeWhileSeeding?: boolean
   now: Date
 }): LoginDeadline {
   const interval =
@@ -93,6 +114,7 @@ export function readLoginDeadline(input: {
       lastLoginDays,
       dueInDays: null,
       overdueDays: null,
+      safeWhileSeeding: false,
       dueAt: null,
       tone: "muted",
       lastLoginText,
@@ -107,6 +129,7 @@ export function readLoginDeadline(input: {
       lastLoginDays: null,
       dueInDays: null,
       overdueDays: null,
+      safeWhileSeeding: false,
       dueAt: null,
       tone: "muted",
       lastLoginText,
@@ -115,6 +138,21 @@ export function readLoginDeadline(input: {
   }
 
   const dueDay = lastDay + interval
+  if (input.safeWhileSeeding) {
+    return {
+      intervalDays: interval,
+      hasRule: true,
+      lastLoginDays,
+      dueInDays: Math.max(0, dueDay - today),
+      overdueDays: null,
+      safeWhileSeeding: true,
+      dueAt: isoDay(dueDay),
+      tone: "ok",
+      lastLoginText,
+      dueText: today > dueDay ? "seeding" : `due in ${pluralDays(dueDay - today)}`,
+    }
+  }
+
   const dueInDays = Math.max(0, dueDay - today)
   const overdueDays = today > dueDay ? today - dueDay : null
 
@@ -125,6 +163,7 @@ export function readLoginDeadline(input: {
       lastLoginDays,
       dueInDays: null,
       overdueDays,
+      safeWhileSeeding: false,
       dueAt: isoDay(dueDay),
       tone: "crit",
       lastLoginText,
@@ -138,6 +177,7 @@ export function readLoginDeadline(input: {
     lastLoginDays,
     dueInDays,
     overdueDays: null,
+    safeWhileSeeding: false,
     dueAt: isoDay(dueDay),
     tone: dueInDays <= 7 ? "warn" : "ok",
     lastLoginText,

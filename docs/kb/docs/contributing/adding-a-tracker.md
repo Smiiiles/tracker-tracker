@@ -691,6 +691,7 @@ interface TrackerRules {
   seedTimeHours: number // required, 0 = no minimum
   satisfactionMode?: "any" | "all" // how the two above combine; omit unless verified
   loginIntervalDays: number // required, days before account is disabled; 0 = no policy
+  safeWhileSeeding?: number // torrents seeding that prevent the disable; omit unless the rules say so
   fulfillmentPeriodHours?: number // total hours allowed to complete H&R seeding
   hnrBanLimit?: number // number of active H&Rs before downloading is blocked
   fullRulesMarkdown?: string[] // the full rules as markdown lines, array-join format

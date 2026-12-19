@@ -10,7 +10,7 @@ import type { TrackerLatestStats, TrackerSummary } from "@/types/api"
 
 vi.mock("@/data/tracker-registry", () => ({
   registryEntryFor: ({ registrySlug }: { registrySlug: string | null }) =>
-    registrySlug === "alpha" ? { rules: { loginIntervalDays: 30 } } : undefined,
+    registrySlug === "alpha" ? { rules: { loginIntervalDays: 30, safeWhileSeeding: 1 } } : undefined,
 }))
 
 import { LoginTimers } from "@/components/dashboard/LoginTimers"
@@ -84,5 +84,28 @@ describe("LoginTimers", () => {
   it("times nothing for a row that names no registry entry", () => {
     const { container } = renderTimers([makeTracker({ registrySlug: null })])
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it("reads like any other timer while seeding, and is only overdue when not", () => {
+    const row = { lastAccessAt: "2020-01-01", lastPolledAt: new Date().toISOString() }
+    const { unmount } = renderTimers([
+      makeTracker({ ...row, latestStats: { ...baseStats, seedingCount: 3 } }),
+    ])
+    expect(screen.getByText("seeding")).toBeInTheDocument()
+    expect(screen.queryByText("OVERDUE")).toBeNull()
+    unmount()
+    const today = renderTimers([
+      makeTracker({
+        ...row,
+        lastAccessAt: new Date().toISOString(),
+        latestStats: { ...baseStats, seedingCount: 3 },
+      }),
+    ])
+    expect(screen.getByText("30")).toBeInTheDocument()
+    expect(screen.getByText(/^by /)).toBeInTheDocument()
+    expect(screen.queryByText("seeding")).toBeNull()
+    today.unmount()
+    renderTimers([makeTracker({ ...row, latestStats: { ...baseStats, seedingCount: 0 } })])
+    expect(screen.getByText("OVERDUE")).toBeInTheDocument()
   })
 })

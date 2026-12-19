@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   calendarDayNumber,
   dateFromCalendarDay,
+  isSafeWhileSeeding,
   loginActivityNote,
   readLoginDeadline,
 } from "@/lib/login-deadline"
@@ -163,5 +164,33 @@ describe("loginActivityNote", () => {
       platformMeta: { lastBrowseDate: "2026-10-24" },
     })
     expect(note?.tooltip).toContain("the inactivity counter")
+  })
+})
+
+describe("seeding exemption", () => {
+  const now = new Date("2026-09-01T12:00:00Z")
+  const base = { required: 1, seedingCount: 1, lastPolledAt: "2026-09-01T11:00:00Z", now }
+
+  it("needs a stated rule, enough torrents and a fresh poll", () => {
+    expect(isSafeWhileSeeding(base)).toBe(true)
+    expect(isSafeWhileSeeding({ ...base, required: undefined })).toBe(false)
+    expect(isSafeWhileSeeding({ ...base, seedingCount: 0 })).toBe(false)
+    expect(isSafeWhileSeeding({ ...base, seedingCount: null })).toBe(false)
+    expect(isSafeWhileSeeding({ ...base, required: 5, seedingCount: 4 })).toBe(false)
+    expect(isSafeWhileSeeding({ ...base, lastPolledAt: "2026-08-25T11:00:00Z" })).toBe(false)
+    expect(isSafeWhileSeeding({ ...base, lastPolledAt: null })).toBe(false)
+  })
+
+  it("is never due or overdue while safe, and overdue again once seeding stops", () => {
+    const input = { lastAccessAt: "2026-01-01", intervalDays: 90, now }
+    const safe = readLoginDeadline({ ...input, safeWhileSeeding: true })
+    expect(safe).toMatchObject({ tone: "ok", overdueDays: null, dueText: "seeding" })
+    const running = readLoginDeadline({
+      ...input,
+      lastAccessAt: "2026-06-05",
+      safeWhileSeeding: true,
+    })
+    expect(running).toMatchObject({ tone: "ok", dueInDays: 2, dueText: "due in 2 days" })
+    expect(readLoginDeadline({ ...input, safeWhileSeeding: false }).tone).toBe("crit")
   })
 })

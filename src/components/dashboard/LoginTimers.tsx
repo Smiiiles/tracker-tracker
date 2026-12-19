@@ -6,13 +6,14 @@ import { ExternalLinkIcon } from "@/components/ui/Icons"
 import { SectionToggle } from "@/components/ui/SectionToggle"
 import { StatCard } from "@/components/ui/StatCard"
 import { registryEntryFor } from "@/data/tracker-registry"
-import { calendarDayNumber } from "@/lib/login-deadline"
+import { calendarDayNumber, isSafeWhileSeeding } from "@/lib/login-deadline"
 import type { TrackerSummary } from "@/types/api"
 
 interface TimerEntry {
   tracker: TrackerSummary
   loginIntervalDays: number
   lastAccessAt: string
+  safeWhileSeeding: boolean
 }
 
 interface LoginTimersProps {
@@ -39,6 +40,12 @@ export function LoginTimers({ trackers, expanded, onToggleExpanded }: LoginTimer
         tracker,
         loginIntervalDays: entry.rules.loginIntervalDays,
         lastAccessAt: tracker.lastAccessAt,
+        safeWhileSeeding: isSafeWhileSeeding({
+          required: entry.rules.safeWhileSeeding,
+          seedingCount: tracker.latestStats?.seedingCount,
+          lastPolledAt: tracker.lastPolledAt,
+          now: new Date(),
+        }),
       }
     })
     .filter((e): e is TimerEntry => e !== null)
@@ -57,7 +64,7 @@ export function LoginTimers({ trackers, expanded, onToggleExpanded }: LoginTimer
 
       {expanded && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-          {entries.map(({ tracker, loginIntervalDays, lastAccessAt }) => (
+          {entries.map(({ tracker, loginIntervalDays, lastAccessAt, safeWhileSeeding }) => (
             <a
               key={tracker.id}
               href={tracker.baseUrl}
@@ -70,6 +77,7 @@ export function LoginTimers({ trackers, expanded, onToggleExpanded }: LoginTimer
                 title={tracker.name}
                 lastAccessAt={lastAccessAt}
                 loginIntervalDays={loginIntervalDays}
+                safeWhileSeeding={safeWhileSeeding}
                 accentColor="var(--color-success)"
                 className="p-3 nm-interactive-sm rounded-nm-md"
               />

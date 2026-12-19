@@ -6,7 +6,7 @@
 
 import { registryEntryFor } from "@/data/tracker-registry"
 import { formatBytesFromString, formatRatio } from "@/lib/formatters"
-import { readLoginDeadline } from "@/lib/login-deadline"
+import { isSafeWhileSeeding, readLoginDeadline } from "@/lib/login-deadline"
 import { resolveAccountRatio } from "@/lib/tracker-rules"
 import { formatRequirement, getTrackerHealth } from "@/lib/tracker-status"
 import type { TrackerSummary } from "@/types/api"
@@ -47,6 +47,12 @@ function readLoginWindow(tracker: TrackerSummary, now: Date = new Date()): Login
   const deadline = readLoginDeadline({
     lastAccessAt: tracker.lastAccessAt,
     intervalDays: registryInterval,
+    safeWhileSeeding: isSafeWhileSeeding({
+      required: registryEntryFor(tracker)?.rules?.safeWhileSeeding,
+      seedingCount: tracker.latestStats?.seedingCount,
+      lastPolledAt: tracker.lastPolledAt,
+      now,
+    }),
     now,
   })
   if (!deadline.hasRule) {
@@ -68,6 +74,15 @@ function readLoginWindow(tracker: TrackerSummary, now: Date = new Date()): Login
       tone: "muted",
       reason: "No last-access date is recorded for this tracker.",
       detail: "No login recorded",
+    }
+  }
+  if (deadline.safeWhileSeeding && deadline.dueInDays === 0) {
+    return {
+      days: null,
+      label: "seeding",
+      tone: "ok",
+      reason: "Seeding keeps this account from being disabled for inactivity.",
+      detail: "Kept active by seeding",
     }
   }
   if (deadline.overdueDays !== null) {

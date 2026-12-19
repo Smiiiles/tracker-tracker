@@ -124,6 +124,12 @@ export interface TrackerRules {
    */
   satisfactionMode?: SatisfactionMode
   loginIntervalDays: number // days until prune/disable
+  /**
+   * Torrents seeding that keep an account from being disabled for inactivity.
+   * Omit it unless the site's own wording says seeding is enough. Seeding does
+   * not restart the login interval, so the countdown keeps running underneath.
+   */
+  safeWhileSeeding?: number
   fulfillmentPeriodHours?: number // null = not applicable
   hnrBanLimit?: number // null = not applicable
   fullRulesMarkdown?: string[]

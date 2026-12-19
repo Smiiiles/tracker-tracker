@@ -39,7 +39,7 @@ import { StatCard } from "@/components/ui/StatCard"
 import { StatusDot } from "@/components/ui/StatusDot"
 import { registryBonusName } from "@/data/tracker-registry"
 import { formatBytesNum, formatCount, formatRatio } from "@/lib/formatters"
-import { loginActivityNote } from "@/lib/login-deadline"
+import { isSafeWhileSeeding, loginActivityNote } from "@/lib/login-deadline"
 import type { SlotCategory, SlotContext } from "@/types/slots"
 import { metaFor } from "@/types/tracker-stats"
 import type { GgnAchievementProgressProps } from "./platform/GgnAchievementProgress"
@@ -447,6 +447,12 @@ const loginDeadlineSlot: SlotDefinition<LoginDeadlineCardProps> = {
       type: "ring",
       lastAccessAt: lastAccess,
       loginIntervalDays: loginDays,
+      safeWhileSeeding: isSafeWhileSeeding({
+        required: ctx.registry?.rules?.safeWhileSeeding,
+        seedingCount: ctx.tracker.latestStats?.seedingCount,
+        lastPolledAt: ctx.tracker.lastPolledAt,
+        now: new Date(),
+      }),
       accentColor: ctx.accentColor,
       // Both dates plus the rule behind the gap, when the tracker keeps two.
       ...(activity ? { note: activity.note, tooltip: activity.tooltip } : {}),

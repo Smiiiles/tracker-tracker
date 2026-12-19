@@ -1,5 +1,6 @@
 ﻿import type { RuleFreshness, RuleSource } from "@/data/tracker-registry"
 import { registryEntryFor } from "@/data/tracker-registry"
+import { isSafeWhileSeeding } from "@/lib/login-deadline"
 import { isSatisfied, resolveSatisfaction } from "@/lib/satisfaction"
 import { checkTrackerError } from "@/lib/tracker-events"
 import { resolveTrackerRules } from "@/lib/tracker-rules"
@@ -353,7 +354,15 @@ export function computeTrackerActions(input: ActionInput): TrackerAction[] {
         })
       } else {
         const due = new Date(lastAccess.getTime() + interval * DAY_MS)
-        if (input.now.getTime() >= due.getTime()) {
+        const safe = isSafeWhileSeeding({
+          required: registryEntryFor(tracker)?.rules?.safeWhileSeeding,
+          seedingCount: tracker.latestStats?.seedingCount,
+          lastPolledAt: tracker.lastPolledAt,
+          now: input.now,
+        })
+        if (safe) {
+          // Seeding holds off the disable, so there is nothing to act on.
+        } else if (input.now.getTime() >= due.getTime()) {
           pushUnique(actions, {
             key: `login-overdue:tracker:${tracker.id}`,
             type: "login-overdue",

@@ -32,7 +32,7 @@ import {
   POLL_TICK_MINUTES,
 } from "@/lib/limits"
 import { log } from "@/lib/logger"
-import { readLoginDeadline } from "@/lib/login-deadline"
+import { isSafeWhileSeeding, readLoginDeadline } from "@/lib/login-deadline"
 import { isOutboundDisabled } from "@/lib/network"
 import { dispatchNotifications } from "@/lib/notifications/dispatch"
 import { maskUsername } from "@/lib/privacy"
@@ -394,6 +394,12 @@ export async function pollTracker(
       const loginDeadline = readLoginDeadline({
         lastAccessAt: tracker.lastAccessAt,
         intervalDays: registryEntryFor(tracker)?.rules?.loginIntervalDays,
+        safeWhileSeeding: isSafeWhileSeeding({
+          required: registryEntryFor(tracker)?.rules?.safeWhileSeeding,
+          seedingCount: stats.seedingCount,
+          lastPolledAt: timestamp,
+          now: timestamp,
+        }),
         now: timestamp,
       })
 
@@ -419,8 +425,9 @@ export async function pollTracker(
           trackerPausedAt: null,
           trackerJoinedAt: tracker.joinedAt ?? null,
           trackerRegistrySlug: tracker.registrySlug ?? null,
-          loginDueInDays:
-            loginDeadline.dueInDays ?? (loginDeadline.overdueDays !== null ? 0 : null),
+          loginDueInDays: loginDeadline.safeWhileSeeding
+            ? null
+            : (loginDeadline.dueInDays ?? (loginDeadline.overdueDays !== null ? 0 : null)),
           minimumRatio: resolveRequiredRatio(stats.requiredRatio, tracker) ?? undefined,
           platformContext:
             site.platform === "mam"

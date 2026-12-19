@@ -777,6 +777,7 @@ export const onlyencodes: TrackerRegistryEntry = {
     minimumRatio: 0.4,
     seedTimeHours: 48,
     loginIntervalDays: 60,
+    safeWhileSeeding: 1,
     fulfillmentPeriodHours: 168,
     hnrBanLimit: 3,
     fullRulesMarkdown: [

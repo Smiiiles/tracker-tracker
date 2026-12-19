@@ -74,6 +74,8 @@ interface StatCardRingProps extends StatCardBase {
   title?: string
   lastAccessAt: string
   loginIntervalDays: number
+  /** Seeding keeps the account alive, so the ring never warns or reads overdue. */
+  safeWhileSeeding?: boolean
   /** A quiet line under the countdown, i.e. the two dates a tracker keeps. */
   note?: string
   tooltip?: string
@@ -392,21 +394,25 @@ function RingContent({
   accentColor,
   variant,
   note,
+  safe,
 }: RingWindow & {
   accentColor: string
   variant: "ring" | "deadline"
   note?: string
+  safe: boolean
 }) {
   const now = Date.now()
   const remainingMs = deadlineMs - now
-  const isOverdue = variant === "ring" ? loginDaysOverdue !== null : remainingMs <= 0
+  const isOverdue =
+    !safe && (variant === "ring" ? loginDaysOverdue !== null : remainingMs <= 0)
   const overdueDays =
     variant === "ring"
       ? (loginDaysOverdue ?? 0)
       : isOverdue
         ? Math.ceil(Math.abs(remainingMs) / DAY_MS)
         : 0
-  const color = getDeadlineColor(progress, accentColor)
+  const seedingPastDue = safe && loginDaysOverdue !== null
+  const color = safe ? accentColor : getDeadlineColor(progress, accentColor)
 
   const size = 80
   const strokeWidth = 6
@@ -429,7 +435,9 @@ function RingContent({
   const unitText = isOverdue ? "" : variant === "ring" || days >= 1 ? "days" : "hrs"
   const ariaLabel = isOverdue
     ? `${pastCopy.label.toLowerCase()}: ${pastCopy.footer(overdueDays)}`
-    : `${valueText} ${unitText} left, due by ${deadlineDateStr}`
+    : seedingPastDue
+      ? "Login interval passed, kept active by seeding"
+      : `${valueText} ${unitText} left, due by ${deadlineDateStr}`
 
   return (
     <>
@@ -446,7 +454,11 @@ function RingContent({
         {!isOverdue && <span className="timestamp mt-0.5">{unitText}</span>}
       </DeadlineRing>
       <p className="timestamp text-center">
-        {isOverdue ? pastCopy.footer(overdueDays) : `by ${deadlineDateStr}`}
+        {isOverdue
+          ? pastCopy.footer(overdueDays)
+          : seedingPastDue
+            ? "seeding"
+            : `by ${deadlineDateStr}`}
       </p>
       {note && <p className="max-w-64 text-center text-xs leading-snug text-secondary">{note}</p>}
     </>
@@ -483,7 +495,9 @@ function StatCard(props: StatCardProps) {
   if (props.type === "ring" || props.type === "deadline") {
     const window = ringWindow(props)
     if (!window) return null
-    const ringColor = getDeadlineColor(window.progress, accentColor ?? "var(--color-accent)")
+    const baseColor = accentColor ?? "var(--color-accent)"
+    const safe = props.type === "ring" && Boolean(props.safeWhileSeeding)
+    const ringColor = safe ? baseColor : getDeadlineColor(window.progress, baseColor)
     return (
       <Shell
         accentColor={accentColor}
@@ -502,8 +516,9 @@ function StatCard(props: StatCardProps) {
         />
         <RingContent
           {...window}
-          accentColor={accentColor ?? "var(--color-accent)"}
+          accentColor={baseColor}
           variant={props.type}
+          safe={safe}
           note={props.type === "ring" ? props.note : undefined}
         />
       </Shell>

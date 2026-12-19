@@ -439,7 +439,9 @@ export const dreadvault: TrackerRegistryEntry = {
   rules: {
     minimumRatio: 0.7,
     seedTimeHours: 120,
-    loginIntervalDays: 0,
+    // https://dreadvault.org/articles/10
+    loginIntervalDays: 90,
+    safeWhileSeeding: 1,
   },
 
   // ── Status ──────────────────────────────────────────────────────────

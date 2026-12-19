@@ -24,7 +24,7 @@ import {
   formatRatioDisplay,
   localDateStr,
 } from "@/lib/formatters"
-import { type LoginDeadline, readLoginDeadline } from "@/lib/login-deadline"
+import { isSafeWhileSeeding, type LoginDeadline, readLoginDeadline } from "@/lib/login-deadline"
 import { loginSourceFor } from "@/lib/login-detection"
 import type { RankGoalSummary, RankSummaryBar } from "@/lib/rank-summary"
 import { requirementBarGeometry, strictThresholdRequirement } from "@/lib/requirement-bar"
@@ -356,6 +356,7 @@ function LoginDeadlineReadout({
   const overdueDays = deadline.overdueDays
   const intervalDays = deadline.intervalDays ?? 0
   const progress = intervalDays > 0 ? deadline.lastLoginDays / intervalDays : 0
+  const seedingPastDue = deadline.safeWhileSeeding && deadline.dueInDays === 0
   const daysLeft = deadline.dueInDays ?? 0
   const dueDate = formatDate(deadline.dueAt)
   const daysLabel = daysLeft === 1 ? "day" : "days"
@@ -369,7 +370,9 @@ function LoginDeadlineReadout({
   const ariaLabel =
     overdueDays !== null
       ? `Login overdue by ${overdueDays} ${overdueDays === 1 ? "day" : "days"}, due by ${dueDate}`
-      : `Login due in ${daysLeft} ${daysLabel}, by ${dueDate}`
+      : seedingPastDue
+        ? "Login interval passed, kept active by seeding"
+        : `Login due in ${daysLeft} ${daysLabel}, by ${dueDate}`
 
   return (
     <div
@@ -420,6 +423,8 @@ function LoginDeadlineReadout({
               {overdueDays} {overdueLabel}
             </span>
           </>
+        ) : seedingPastDue ? (
+          <span className="whitespace-nowrap">seeding</span>
         ) : (
           <span className="whitespace-nowrap">by&nbsp;{dueDate}</span>
         )}
@@ -482,6 +487,12 @@ function TrackerCard({
   const loginDeadline = readLoginDeadline({
     lastAccessAt: loginMarking.lastAccessAt,
     intervalDays: registryEntryFor(tracker)?.rules?.loginIntervalDays,
+    safeWhileSeeding: isSafeWhileSeeding({
+      required: registryEntryFor(tracker)?.rules?.safeWhileSeeding,
+      seedingCount: tracker.latestStats?.seedingCount,
+      lastPolledAt: tracker.lastPolledAt,
+      now,
+    }),
     now,
   })
   const loginDueSoon = loginWindow.tone === "warn" || loginWindow.tone === "crit"

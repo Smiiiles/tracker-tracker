@@ -7,7 +7,7 @@
 
 import { registryEntryFor } from "@/data/tracker-registry"
 import { formatMemberSinceDate, formatRatio } from "@/lib/formatters"
-import { readLoginDeadline } from "@/lib/login-deadline"
+import { isSafeWhileSeeding, readLoginDeadline } from "@/lib/login-deadline"
 import { offLadderEndDate } from "@/lib/rank-ladder"
 import type { RankManualValuesByTracker } from "@/lib/rank-manual-values"
 import { buildRankGoalSummaries } from "@/lib/rank-summary"
@@ -129,8 +129,15 @@ function loginRows(trackers: TrackerSummary[], now: Date): WhatsNextItem[] {
     const deadline = readLoginDeadline({
       lastAccessAt: tracker.lastAccessAt,
       intervalDays: registryEntryFor(tracker)?.rules?.loginIntervalDays,
+      safeWhileSeeding: isSafeWhileSeeding({
+        required: registryEntryFor(tracker)?.rules?.safeWhileSeeding,
+        seedingCount: tracker.latestStats?.seedingCount,
+        lastPolledAt: tracker.lastPolledAt,
+        now,
+      }),
       now,
     })
+    if (deadline.safeWhileSeeding) continue
     if (deadline.dueInDays === null || deadline.dueInDays > LOGIN_WINDOW_DAYS) continue
     rows.push({
       id: `login:${tracker.id}`,

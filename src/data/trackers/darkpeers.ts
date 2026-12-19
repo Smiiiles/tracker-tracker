@@ -532,6 +532,7 @@ export const darkpeers: TrackerRegistryEntry = {
     minimumRatio: 0.8,
     seedTimeHours: 144,
     loginIntervalDays: 90,
+    safeWhileSeeding: 1,
     hnrBanLimit: 3,
     fullRulesMarkdown: [
       "## Seeding / Hit & Run",
