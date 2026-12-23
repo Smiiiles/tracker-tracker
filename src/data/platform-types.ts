@@ -28,6 +28,7 @@ export const VALID_PLATFORM_TYPES = [
   "teamhd",
   "fileiplay",
   "hdspace",
+  "sportscult",
   "torrenttrader",
   "milkie",
 ] as const
@@ -61,6 +62,7 @@ export const PLATFORM_LABELS: Record<PlatformType, string> = {
   teamhd: "TeamHD",
   fileiplay: "FileIplay",
   hdspace: "HD-Space",
+  sportscult: "SportsCult",
   torrenttrader: "TorrentTrader",
   milkie: "Milkie",
 }
@@ -98,6 +100,7 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
   teamhd: "/index.php",
   fileiplay: "/profile",
   hdspace: "/index.php?page=usercp",
+  sportscult: "/index.php",
   torrenttrader: "/account.php",
   milkie: "/api/v1/auth",
 }

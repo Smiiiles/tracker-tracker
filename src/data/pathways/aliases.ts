@@ -58,6 +58,7 @@ export const PATHWAYS_TRACKER_ALIASES: Readonly<Record<string, string>> = {
   seedpool: "seedpool",
   SkipTheCommercials: "skipthecommercials",
   SpeedApp: "speedapp",
+  SportsCult: "sportscult",
   TeamHD: "teamhd",
   TorrentLeech: "torrentleech",
   "Upload.cx": "uploadcx",

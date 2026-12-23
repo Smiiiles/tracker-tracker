@@ -29,6 +29,7 @@ import { MteamAdapter } from "./adapters/mteam"
 import { NebulanceAdapter } from "./adapters/nebulance"
 import { PortugasAdapter } from "./adapters/portugas"
 import { RetrotoonAdapter } from "./adapters/retrotoon"
+import { SportscultAdapter } from "./adapters/sportscult"
 import { TeamhdAdapter } from "./adapters/teamhd"
 import { TorrentleechAdapter } from "./adapters/torrentleech"
 import { TorrentTraderAdapter } from "./adapters/torrenttrader"
@@ -52,6 +53,7 @@ const adapters: Record<string, TrackerAdapter> = {
   ggn: new GGnAdapter(),
   hawke: new HawkeAdapter(),
   hdspace: new HdspaceAdapter(),
+  sportscult: new SportscultAdapter(),
   iptorrents: new IptorrentsAdapter(),
   luminance: new LuminanceAdapter(),
   mam: new MamAdapter(),
