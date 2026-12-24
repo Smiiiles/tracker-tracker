@@ -317,6 +317,7 @@ export function computeTrackerActions(input: ActionInput): TrackerAction[] {
       !stale &&
       stats.ratio === null &&
       !stats.ratioIsInfinite &&
+      stats.downloadedBytes !== "0" &&
       resolved.requiredAccountRatio !== null &&
       resolved.requiredAccountRatio > 0
     ) {

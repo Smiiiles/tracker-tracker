@@ -269,23 +269,26 @@ function getTrackerHealth(tracker: TrackerSummary): TrackerHealth {
   const { ratio, seedingCount, ratioIsInfinite } = tracker.latestStats
   // An infinite ratio arrives as `ratio: null` because JSON can't carry
   // Infinity. Only treat null as "no data" when the account isn't in that state.
-  // Otherwise a perfectly healthy zero-download tracker reads Offline.
-  if (ratio === null && !ratioIsInfinite) return "offline"
+  // Otherwise a perfectly healthy zero-download tracker reads Offline. A new
+  // account with no traffic has no ratio either, and its poll worked.
+  if (ratio === null && !ratioIsInfinite && tracker.latestStats.downloadedBytes !== "0") {
+    return "offline"
+  }
 
   // Warned by tracker is always critical. Potential ban risk.
   if (tracker.latestStats?.warned === true) return "critical"
 
   let status: TrackerHealth
-  if (ratioIsInfinite) {
-    // Uploads with zero downloads is the best possible standing.
+  if (ratioIsInfinite || ratio === null) {
+    // Uploads with zero downloads is the best possible standing, and an account
+    // that has downloaded nothing can't be below a minimum.
     status = "healthy"
   } else {
     // Unknown requirement assumes a minimum of 1.0. A known requirement of 0
     // (Phoenix fully seeding) means nothing is demanded, so no ratio is unhealthy.
     const requirement = resolveRequiredRatio(tracker.latestStats.requiredRatio, tracker)
     const minimum = requirement ?? 1
-    const value = ratio ?? 0
-    status = minimum === 0 || value >= minimum ? "healthy" : "critical"
+    status = minimum === 0 || ratio >= minimum ? "healthy" : "critical"
   }
 
   // Zero active seeds is its own condition, not a ratio band. It outranks
@@ -328,6 +331,10 @@ function getHealthDescription(status: TrackerHealth, tracker?: TrackerSummary): 
   }
   if (status === "critical" && tracker.latestStats?.warned === true) {
     return "Warned by the tracker"
+  }
+  const stats = tracker.latestStats
+  if (stats?.ratio === null && !stats.ratioIsInfinite && stats.downloadedBytes === "0") {
+    return "Nothing downloaded yet, so there is no ratio"
   }
   const requirement = resolveRequiredRatio(tracker.latestStats?.requiredRatio, tracker)
   if (requirement === 0) return "No ratio requirement on this tracker"

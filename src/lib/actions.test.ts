@@ -153,6 +153,16 @@ describe("computeTrackerActions — rules and data", () => {
 })
 
 describe("computeTrackerActions — login", () => {
+  it("does not call a new account's ratio missing", () => {
+    setRules({ minimumRatio: 0.9 })
+    const ratioCheck = (downloadedBytes: string) =>
+      run({ trackers: [tracker({ latestStats: stats({ ratio: null, downloadedBytes }) })] }).some(
+        (action) => action.key === "verify-data:ratio:tracker:1"
+      )
+    expect(ratioCheck("0")).toBe(false)
+    expect(ratioCheck("500")).toBe(true)
+  })
+
   it("puts an overdue login before every other action", () => {
     setRules({ minimumRatio: 1.0, loginIntervalDays: 30 })
     const keys = run({
