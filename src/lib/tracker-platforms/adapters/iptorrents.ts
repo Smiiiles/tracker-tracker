@@ -145,7 +145,7 @@ export function parseIptProfile(html: string, hostname: string, profileId?: numb
     } else if (label === "Downloaded") {
       downloadedBytes = tryParseSiteBytes(value) ?? downloadedBytes
     } else if (label.startsWith("Active Torrents")) {
-      // The tooltip carries the counts too: "Active Torrents: 38 seeding, 0 leeching".
+      // The tooltip carries the counts too: "Active Torrents: 10 seeding, 2 leeching".
       const nums = value.replace(/,/g, "").match(/\d+/g)
       if (nums && nums.length >= 2) {
         seedingCount = parseInt(nums[0], 10)
