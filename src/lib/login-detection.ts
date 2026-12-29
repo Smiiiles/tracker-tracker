@@ -11,7 +11,6 @@ import { platformTypeLabel } from "@/data/platform-types"
 import { supportsProfileReading } from "@/lib/profile-reading/support"
 
 export const LOGIN_DETECTING_PLATFORMS = [
-  "apime",
   "avistaz",
   "carpt",
   "czteam",

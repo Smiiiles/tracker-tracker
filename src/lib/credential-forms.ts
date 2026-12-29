@@ -147,7 +147,7 @@ export const CREDENTIAL_FORMS = {
   tr4ker: tokenForm("Your TR4KER API key"),
   c411: tokenForm("Your C411 API key, with the Profile (reading) scope", true),
   mteam: tokenForm("Your M-Team API key"),
-  apime: tokenForm("Your API key from the tracker's settings page"),
+  speedapp: tokenForm("Personal API token with the Read basic profile info scope", true),
 
   animebytes: {
     kind: "token-username",

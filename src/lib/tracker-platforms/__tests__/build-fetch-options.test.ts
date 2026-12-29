@@ -28,12 +28,11 @@ describe("buildFetchOptions", () => {
     expect(buildFetchOptions({ entry: entry("blutopia") }).unit3dAuthStyle).toBe("bearer")
   })
 
-  it("passes an APIME site's class map and auth spelling", () => {
-    const speedapp = buildFetchOptions({ entry: entry("speedapp") })
-    expect(speedapp.apimeClassMap?.["2"]).toBe("Power User")
-    expect(speedapp.headerAuthStyle).toBe("bearer")
-
-    expect(buildFetchOptions({ entry: entry("retroflix") }).apimeClassMap?.["4"]).toBe(
+  it("passes a SpeedApp site's class names", () => {
+    expect(buildFetchOptions({ entry: entry("speedapp") }).speedappClassNames?.[2]).toBe(
+      "Power User"
+    )
+    expect(buildFetchOptions({ entry: entry("retroflix") }).speedappClassNames?.[4]).toBe(
       "Film Critic"
     )
   })

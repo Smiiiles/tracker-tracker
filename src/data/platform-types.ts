@@ -21,7 +21,7 @@ export const VALID_PLATFORM_TYPES = [
   "portugas",
   "carpt",
   "v3x",
-  "apime",
+  "speedapp",
   "animebytes",
   "luminance",
   "czteam",
@@ -55,7 +55,7 @@ export const PLATFORM_LABELS: Record<PlatformType, string> = {
   portugas: "Portugas",
   carpt: "CarPT",
   v3x: "V3X",
-  apime: "API /me",
+  speedapp: "SpeedApp",
   animebytes: "AnimeBytes",
   luminance: "Luminance",
   czteam: "CZTeam",
@@ -93,7 +93,7 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
   portugas: "/",
   carpt: "/userdetails.php",
   v3x: "/auth/me",
-  apime: "/api/me",
+  speedapp: "/api/me",
   animebytes: "/api/stats/personal",
   luminance: "/user.php",
   czteam: "/userdetails.php",
@@ -114,5 +114,3 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
 export type GazelleAuthStyle = "token" | "raw"
 export type Unit3dAuthStyle = "bearer" | "query"
 export type NebulanceAuthParam = "api_key" | "apikey"
-/** How an APIME site spells the bare key in its Authorization header. */
-export type HeaderAuthStyle = "raw" | "bearer"

@@ -12,7 +12,7 @@ This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tra
 - **Notifications**: scheduled digests, quiet hours, Telegram delivery and alerts for a reached target or a ratio near the minimum.
 - **Integrations**: read-only integration API with scoped tokens.
 - **Dashboard**: the Cold Vault design, a first viewport built around totals, the account register and What's next, without the 3D charts. Bonus points stay per tracker, with no fleet-wide bonus total, since each tracker uses its own currency.
-- **Trackers**: added adapters and registry entries, including APIME (RetroFlix, SpeedApp), FileIplay, HD-Space, SportsCult, Lat-Team, NordicQuality, CZTeam, TeamHD, M-Team and more, plus retries with backoff for failure-paused trackers.
+- **Trackers**: added adapters and registry entries, including SpeedApp (SpeedApp, RetroFlix), FileIplay, HD-Space, SportsCult, Lat-Team, NordicQuality, CZTeam, TeamHD, M-Team and more, plus retries with backoff for failure-paused trackers.
 
 ### Added here
 
@@ -28,6 +28,7 @@ This is [jordanlambrecht/tracker-tracker](https://github.com/jordanlambrecht/tra
 - Rastastugan as a UNIT3D tracker, with its class ladder, seeding rules and profile reading.
 - IPTorrents has no login deadline, as its FAQ no longer lists one.
 - The HD-Space adapter reads the site's December 2026 redesign.
+- RetroFlix follows its December 2026 move to SpeedApp's software, with the new class ladder and rules ([upstream #330](https://github.com/jordanlambrecht/tracker-tracker/pull/330)).
 
 ![CI](https://github.com/jordanlambrecht/tracker-tracker/actions/workflows/ci.yml/badge.svg)
 ![Version](https://img.shields.io/github/package-json/v/jordanlambrecht/tracker-tracker)

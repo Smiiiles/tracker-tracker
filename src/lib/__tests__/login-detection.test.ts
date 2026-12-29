@@ -4,7 +4,6 @@ import { canDetectLogin, loginDetectionNote, loginSourceFor } from "@/lib/login-
 describe("canDetectLogin", () => {
   it("recognises adapters that report a last-access date", () => {
     for (const platform of [
-      "apime",
       "iptorrents",
       "luminance",
       "teamhd",
@@ -27,6 +26,7 @@ describe("canDetectLogin", () => {
 
   it("flags adapters that never report a last-access date", () => {
     for (const platform of [
+      "speedapp",
       "mam",
       "btn",
       "unit3d",

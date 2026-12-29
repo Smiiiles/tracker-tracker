@@ -14,35 +14,34 @@ export const speedapp: TrackerRegistryEntry = {
   description: "Romanian private general tracker covering movies, TV, music, games and books.",
 
   // ── Platform & API ──────────────────────────────────────────────────
-  platform: "apime",
+  platform: "speedapp",
   apiPath: "/api/me",
-  // The site's own client sends the token as a Bearer credential, and its
-  // 401 advertises `WWW-Authenticate: Bearer`.
-  apimeAuthStyle: "bearer",
-  apimeClassMap: {
-    "0": "Peasant",
-    "1": "User",
-    "2": "Power User",
-    "3": "Elite User",
-    "4": "Xtreme User",
-    "5": "Super User",
-    "6": "Legend User",
-    "7": "VIP",
-    "8": "Legend VIP",
-    "9": "Hyperseeder",
-    "10": "Hall of Fame",
-    "11": "Helper",
-    "12": "Junior Uploader",
-    "13": "Uploader",
-    "14": "Elite Uploader",
-    "15": "Encoder",
-    "16": "Junior Moderator",
-    "17": "Moderator",
-    "18": "Administrator",
-    "19": "Supervisor",
-    "20": "Owner",
-    "21": "Coder",
-  },
+  // Index is the class id /api/me sends. The names are in the translations the
+  // public login page loads.
+  speedappClassNames: [
+    "Peasant",
+    "User",
+    "Power User",
+    "Elite User",
+    "Xtreme User",
+    "Super User",
+    "Legend User",
+    "VIP",
+    "Legend VIP",
+    "Hyper Seeder",
+    "Hall of Fame",
+    "Helper",
+    "Junior Uploader",
+    "Uploader",
+    "Elite Uploader",
+    "Encoder",
+    "Junior Moderator",
+    "Moderator",
+    "Administrator",
+    "Supervisor",
+    "Owner",
+    "Coder",
+  ],
 
   // ── Content ─────────────────────────────────────────────────────────
   specialty: "General / RO",
@@ -62,10 +61,10 @@ export const speedapp: TrackerRegistryEntry = {
   rankRequirementsSource: {
     url: "https://speedapp.io/wiki/en/classes",
     title: "SpeedApp wiki, Classes and promotion",
-    accessedAt: "2026-11-11",
+    accessedAt: "2026-12-29",
     sourceLastModified: null,
     verification: "published",
-    note: "Read off the wiki's Classes and promotion page by the owner on 2026-11-11 while logged in. A class needs all three of account age, upload and ratio; the site promotes and demotes every hour, and each class is kept while the ratio stays above its keep ratio.",
+    note: "Read from the wiki's Classes and promotion page. A class needs all three of account age, upload and ratio; the site promotes and demotes every hour, and each class is kept while the ratio stays above its keep ratio.",
   },
   rankUnresolved: [
     "GB and TB on the wiki are read as GiB and TiB, the larger values, so progress is never overstated.",
@@ -311,7 +310,7 @@ export const speedapp: TrackerRegistryEntry = {
       outsideLadder: "above",
     },
     {
-      name: "Hyperseeder",
+      name: "Hyper Seeder",
       requirements:
         "The ten members who seed the most by size, steadily over the last three days, from Elite User up",
       outsideLadder: "above",

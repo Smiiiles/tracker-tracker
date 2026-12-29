@@ -51,7 +51,7 @@ const CREDENTIALS: Record<string, string> = {
   czteam: cookieBlob(),
   teamhd: cookieBlob(),
   v3x: cookieBlob(),
-  apime: CANARY,
+  speedapp: CANARY,
 }
 
 /**

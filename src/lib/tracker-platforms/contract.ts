@@ -7,7 +7,6 @@
 import type { Agent as HttpAgent } from "node:http"
 import type {
   GazelleAuthStyle,
-  HeaderAuthStyle,
   NebulanceAuthParam,
   Unit3dAuthStyle,
 } from "@/data/platform-types"
@@ -15,7 +14,6 @@ import type { DebugApiCall, TrackerStats } from "@/types/tracker-stats"
 
 export type {
   GazelleAuthStyle,
-  HeaderAuthStyle,
   NebulanceAuthParam,
   Unit3dAuthStyle,
 } from "@/data/platform-types"
@@ -31,15 +29,8 @@ export interface FetchOptions {
   unit3dAuthStyle?: Unit3dAuthStyle
   nebulanceAuthParam?: NebulanceAuthParam
   enrich?: boolean
-  /**
-   * How an adapter that reads a bare key from the Authorization header spells
-   * it. APIME sites answer with `WWW-Authenticate: Bearer` but the upload tools
-   * they document send the raw key, so raw is the default and bearer is the
-   * opt-in. Ignored by adapters that use another header.
-   */
-  headerAuthStyle?: HeaderAuthStyle
-  /** Numeric class id -> name, for an APIME site that reports an id. */
-  apimeClassMap?: Record<string, string>
+  /** SpeedApp platform only. Class names, indexed by the class id the API sends. */
+  speedappClassNames?: readonly string[]
 }
 
 export interface TrackerAdapter {

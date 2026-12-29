@@ -8,7 +8,6 @@ import "server-only"
 import type { Agent as HttpAgent } from "node:http"
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 import { AnimeBytesAdapter } from "./adapters/animebytes"
-import { ApimeAdapter } from "./adapters/apime"
 import { AvistazAdapter } from "./adapters/avistaz"
 import { BtnAdapter } from "./adapters/btn"
 import { C411Adapter } from "./adapters/c411"
@@ -29,6 +28,7 @@ import { MteamAdapter } from "./adapters/mteam"
 import { NebulanceAdapter } from "./adapters/nebulance"
 import { PortugasAdapter } from "./adapters/portugas"
 import { RetrotoonAdapter } from "./adapters/retrotoon"
+import { SpeedAppAdapter } from "./adapters/speedapp"
 import { SportscultAdapter } from "./adapters/sportscult"
 import { TeamhdAdapter } from "./adapters/teamhd"
 import { TorrentleechAdapter } from "./adapters/torrentleech"
@@ -39,7 +39,7 @@ import { V3xAdapter } from "./adapters/v3x"
 import type { FetchOptions, TrackerAdapter } from "./contract"
 
 const adapters: Record<string, TrackerAdapter> = {
-  apime: new ApimeAdapter(),
+  speedapp: new SpeedAppAdapter(),
   animebytes: new AnimeBytesAdapter(),
   avistaz: new AvistazAdapter(),
   btn: new BtnAdapter(),
@@ -92,8 +92,7 @@ export function buildFetchOptions(opts: {
   if (entry.gazelleAuthStyle) fetchOptions.authStyle = entry.gazelleAuthStyle
   if (entry.gazelleEnrich) fetchOptions.enrich = true
   if (entry.unit3dAuthStyle) fetchOptions.unit3dAuthStyle = entry.unit3dAuthStyle
-  if (entry.apimeAuthStyle) fetchOptions.headerAuthStyle = entry.apimeAuthStyle
-  if (entry.apimeClassMap) fetchOptions.apimeClassMap = entry.apimeClassMap
+  if (entry.speedappClassNames) fetchOptions.speedappClassNames = entry.speedappClassNames
   if (entry.nebulanceAuthParam) fetchOptions.nebulanceAuthParam = entry.nebulanceAuthParam
 
   return fetchOptions
