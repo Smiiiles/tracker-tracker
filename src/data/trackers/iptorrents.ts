@@ -2,6 +2,8 @@
 
 import type { TrackerRegistryEntry } from "@/data/tracker-registry"
 
+const GiB = 1024 ** 3
+
 export const iptorrents: TrackerRegistryEntry = {
   // ── Identity ────────────────────────────────────────────────────────
   slug: "iptorrents",
@@ -31,12 +33,20 @@ export const iptorrents: TrackerRegistryEntry = {
   announceHosts: ["bgp.technology", "empirehost.me", "stackoverflow.tech"],
 
   // ── Community ───────────────────────────────────────────────────────
+  rankProgression: "automatic",
+  rankRequirementsSource: {
+    url: "https://iptorrents.com/faq",
+    title: "IPTorrents FAQ and rules",
+    accessedAt: "2026-12-29",
+    sourceLastModified: null,
+    verification: "published",
+    note: "The site prints GB but divides by 1024, so 50 GB is 50 GiB.",
+  },
   userClasses: [
     {
-      name: "Peasant",
-      requirements:
-        "Ratio below 0.30 with over 1 GB downloaded for 1 week. Warned to correct the ratio",
-      perks: [{ type: "custom", label: "Seeding only" }],
+      name: "Leecher",
+      requirements: "Jailed by the H&R system: over the H&R limit again after 3 warnings",
+      perks: [{ type: "custom", label: "No downloads, no invites" }],
       outsideLadder: "below",
     },
     {
@@ -50,6 +60,38 @@ export const iptorrents: TrackerRegistryEntry = {
         { type: "custom", label: "Make requests, view the Top 10" },
         { type: "custom", label: "Apply for Uploader" },
       ],
+      structured: {
+        mode: "all",
+        conditions: [
+          {
+            kind: "numeric",
+            id: "ipt-power-age",
+            metric: "accountAgeDays",
+            comparison: "gte",
+            requiredValue: 28,
+            scope: "account",
+            label: "At least 4 weeks registered",
+          },
+          {
+            kind: "numeric",
+            id: "ipt-power-upload",
+            metric: "uploadedBytes",
+            comparison: "gte",
+            requiredValue: 50 * GiB,
+            scope: "account",
+            label: "At least 50 GiB uploaded",
+          },
+          {
+            kind: "numeric",
+            id: "ipt-power-ratio",
+            metric: "accountRatio",
+            comparison: "gte",
+            requiredValue: 1.05,
+            scope: "account",
+            label: "Ratio at least 1.05",
+          },
+        ],
+      },
     },
     {
       name: "VIP",

@@ -10,30 +10,32 @@ const STATS_HTML = `
   <span class="tTipWrap"><div class="tTip">Ratio</div><i class="fa fa-battery-three-quarters"></i>0.740</span>
   <span class="tTipWrap"><div class="tTip">Uploaded</div><i class="fa fa-upload"></i>14.5 GB</span>
   <span class="tTipWrap"><div class="tTip">Downloaded</div><i class="fa fa-download"></i>19.6 GB</span>
-  <span class="tTipWrap"><div class="tTip">Active Torrents</div><i class="fa fa-angle-double-up"></i>10&nbsp;<i class="fa fa-angle-double-down"></i>2</span>
+  <span class="tTipWrap"><div class="tTip ttop">Active Torrents: 10 seeding, 2 leeching</div><i class="fa fa-angle-double-up"></i><b>10</b> <i class="fa fa-angle-double-down"></i><b>2</b></span>
   <span class="tTipWrap"><div class="tTip">Bonus Points</div><i class="fa fa-gift"></i>55.4</span>
 </div>`
 
 const FULL_PAGE = `<!doctype html><html><head></head><body>${STATS_HTML}</body></html>`
 
 // The signed-in member's own profile: the stats bar every page carries, then the
-// class badge and dates. Shapes from the live page on 2026-10-24, values invented.
+// class, dates and transfer cards. Shapes from the live page on 2026-12-29,
+// values invented.
 const PROFILE_PAGE = `<!doctype html><html><body>${STATS_HTML}
-  <div class="up-header-info">
-    <h1 class="up-username">testuser</h1>
-    <div class="up-class-line"><span class="up-class-badge"><svg viewBox="0 0 16 16"></svg>Power User</span></div>
-  </div>
-  <div class="up-section">
-    <div class="up-field">
-      <span class="up-field-label">Join Date</span>
-      <span class="up-field-value">2024-05-06 07:08:09 (<span class="elapsedDate" title="Monday, May 6, 2024 at 7:08am">2 years ago</span>)</span>
-    </div>
-    <div class="up-field">
-      <span class="up-field-label">Last Seen</span>
-      <span class="up-field-value">2026-01-02 03:04:05 (<span class="elapsedDate" title="Friday, January 2, 2026 at 3:04am">3 minutes ago</span>)</span>
-    </div>
-  </div>
+  <header class="ipx-card upf-hero"><div class="upf-id">
+    <h1 class="upf-name ">testuser</h1>
+    <div class="upf-tags"><span class="ipx-pill upf-class"><svg viewBox="0 0 16 16"></svg>Power User</span></div>
+    <p class="upf-meta">
+      <span>Joined <time datetime="2024-05-06T07:08:09+00:00" title="2024-05-06 07:08 UTC">6 May 2024</time> <span class="ipx-muted">· 2 years ago</span></span>
+      <span>Last seen <time datetime="2026-01-02T03:04:05+00:00" title="2026-01-02 03:04 UTC">just now</time></span>
+    </p>
+  </div></header>
+  <section class="upf-stats" aria-label="Transfer">
+    <div class="ipx-card ipx-stat upf-stat upf-stat--up"><span class="ipx-stat__label">Uploaded</span> <span class="ipx-stat__value">14.52 GB</span> <span class="ipx-stat__sub">15,590,731,284 B</span></div>
+    <div class="ipx-card ipx-stat upf-stat upf-stat--down"><span class="ipx-stat__label">Downloaded</span> <span class="ipx-stat__value">19.63 GB</span> <span class="ipx-stat__sub">21,077,551,186 B</span></div>
+    <div class="ipx-card ipx-stat upf-stat upf-stat--bal"><span class="ipx-stat__label">Balance</span> <span class="ipx-stat__value">-5.11 GB</span> <span class="ipx-stat__sub">-5,486,819,902 B</span></div>
+  </section>
 </body></html>`
+
+const GIB = 1024 ** 3
 
 const HOSTNAME = "iptorrents.com"
 
@@ -44,8 +46,8 @@ describe("parseIptProfile", () => {
     const stats = parseIptProfile(FULL_PAGE, HOSTNAME)
     expect(stats.username).toBe("testuser")
     expect(stats.ratio).toBeCloseTo(0.74)
-    expect(stats.uploadedBytes).toBe(14_500_000_000n)
-    expect(stats.downloadedBytes).toBe(19_600_000_000n)
+    expect(stats.uploadedBytes).toBe(BigInt(14.5 * GIB))
+    expect(stats.downloadedBytes).toBe(BigInt(Math.round(19.6 * GIB)))
     expect(stats.seedingCount).toBe(10)
     expect(stats.leechingCount).toBe(2)
     expect(stats.seedbonus).toBeCloseTo(55.4)
@@ -112,7 +114,7 @@ describe("parseIptProfile", () => {
     const stats = parseIptProfile(FULL_PAGE, HOSTNAME)
     // This fixture is a deficit account (14.5 GB up, 19.6 GB down), the
     // shortfall is the point of the chart, so it is not clamped to 0n.
-    expect(stats.bufferBytes).toBe(-5_100_000_000n)
+    expect(stats.bufferBytes).toBe(BigInt(14.5 * GIB) - BigInt(Math.round(19.6 * GIB)))
   })
 
   it("reads a page with no class as unknown rather than User", () => {
@@ -134,27 +136,20 @@ describe("parseIptProfile", () => {
     expect(stats.group).toBe("VIP")
   })
 
-  it("falls back to .up-stat cards when the stats bar has no tTipWrap items", () => {
-    const upStatPage = `<!doctype html><html><head></head><body>
-      <div class="stats">
-        <a class="uname" href="/u/1">carduser</a>
-        <div class="up-stat"><div class="up-stat-label">Uploaded</div><div class="up-stat-value">2.0 GB</div></div>
-        <div class="up-stat"><div class="up-stat-label">Downloaded</div><div class="up-stat-value">1.0 GB</div></div>
-        <div class="up-stat"><div class="up-stat-label">Ratio</div><div class="up-stat-value">0.500</div></div>
-        <div class="up-stat"><div class="up-stat-label">Balance</div><div class="up-stat-value">10.5</div></div>
-      </div>
-    </body></html>`
-    const stats = parseIptProfile(upStatPage, HOSTNAME, 1)
-    expect(stats.uploadedBytes).toBe(2_000_000_000n)
-    expect(stats.downloadedBytes).toBe(1_000_000_000n)
-    // The Ratio card deliberately contradicts the byte totals: 2 GB over 1 GB
-    // is 2, so reading 0.5 here would mean the site's own field won.
-    expect(stats.ratio).toBe(2)
-    expect(stats.seedbonus).toBe(10.5)
-
+  it("prefers the profile's exact byte counts, on the member's own profile only", () => {
+    const own = parseIptProfile(PROFILE_PAGE, HOSTNAME, 12345)
+    expect(own.uploadedBytes).toBe(15_590_731_284n)
+    expect(own.downloadedBytes).toBe(21_077_551_186n)
     // The cards are the profile owner's, so another member's page must not
     // stand in for the signed-in member's totals.
-    expect(() => parseIptProfile(upStatPage, HOSTNAME, 2)).toThrow(/upload\/download bytes/)
+    expect(parseIptProfile(PROFILE_PAGE, HOSTNAME, 2).uploadedBytes).toBe(BigInt(14.5 * GIB))
+  })
+
+  it("reads the active torrent counts under the old bare label too", () => {
+    const bare = FULL_PAGE.replace("Active Torrents: 10 seeding, 2 leeching", "Active Torrents")
+    const stats = parseIptProfile(bare, HOSTNAME)
+    expect(stats.seedingCount).toBe(10)
+    expect(stats.leechingCount).toBe(2)
   })
 
   it("reports an unreadable bonus figure as unknown rather than NaN", () => {
@@ -167,17 +162,6 @@ describe("parseIptProfile", () => {
       <div class="tTipWrap"><span class="tTip">Bonus Points</span> ...</div>
     </div></body></html>`
     expect(parseIptProfile(tTipPage, HOSTNAME).seedbonus).toBeNull()
-
-    // The .up-stat fallback carries its own copy of the same parse.
-    const upStatPage = `<!doctype html><html><head></head><body>
-      <div class="stats">
-        <a class="uname" href="/u/1">carduser</a>
-        <div class="up-stat"><div class="up-stat-label">Uploaded</div><div class="up-stat-value">2.0 GB</div></div>
-        <div class="up-stat"><div class="up-stat-label">Downloaded</div><div class="up-stat-value">1.0 GB</div></div>
-        <div class="up-stat"><div class="up-stat-label">Balance</div><div class="up-stat-value">...</div></div>
-      </div>
-    </body></html>`
-    expect(parseIptProfile(upStatPage, HOSTNAME, 1).seedbonus).toBeNull()
   })
 
   it("returns Infinity for ratio when downloaded is zero and uploaded is positive", () => {
@@ -190,7 +174,7 @@ describe("parseIptProfile", () => {
       </div>
     </body></html>`
     const stats = parseIptProfile(noDownloadsPage, HOSTNAME)
-    expect(stats.uploadedBytes).toBe(5_000_000_000n)
+    expect(stats.uploadedBytes).toBe(BigInt(5 * GIB))
     expect(stats.downloadedBytes).toBe(0n)
     expect(stats.ratio).toBe(Infinity)
   })
@@ -236,7 +220,7 @@ describe("parseIptProfile on a profile page", () => {
     expect(stats.group).toBeNull()
     expect(stats.joinedDate).toBeUndefined()
     expect(stats.lastAccessDate).toBeUndefined()
-    expect(stats.uploadedBytes).toBe(14_500_000_000n)
+    expect(stats.uploadedBytes).toBe(BigInt(14.5 * GIB))
     expect(stats.remoteUserId).toBe(12345)
   })
 
@@ -257,7 +241,7 @@ describe("parseIptProfile on a profile page", () => {
   it("prefers the badge, then the header's VIP flag, then unknown", () => {
     const vipFlag = '<span class="hdr-vip" title="VIP active - expires in 30 days"></span>'
     const withFlag = PROFILE_PAGE.replace('<div class="stats">', `<div class="stats">${vipFlag}`)
-    const noBadge = (page: string) => page.replace(/<span class="up-class-badge">.*?<\/span>/, "")
+    const noBadge = (page: string) => page.replace(/<span class="ipx-pill upf-class">.*?<\/span>/, "")
 
     expect(parseIptProfile(withFlag, HOSTNAME, 12345).group).toBe("Power User")
     expect(parseIptProfile(noBadge(withFlag), HOSTNAME, 12345).group).toBe("VIP")
@@ -412,7 +396,7 @@ describe("IptorrentsAdapter.fetchStats - network error classification", () => {
     })
 
     expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual(["https://iptorrents.com/u/12345"])
-    expect(stats.uploadedBytes).toBe(14_500_000_000n)
+    expect(stats.uploadedBytes).toBe(15_590_731_284n)
     expect(stats.group).toBe("Power User")
     expect(stats.joinedDate).toBe("2024-05-06")
     expect(stats.lastAccessDate).toBe("2026-01-02")
@@ -438,7 +422,7 @@ describe("IptorrentsAdapter.fetchStats - network error classification", () => {
 
     expect(stats.group).toBeNull()
     expect(stats.joinedDate).toBeUndefined()
-    expect(stats.uploadedBytes).toBe(14_500_000_000n)
+    expect(stats.uploadedBytes).toBe(BigInt(14.5 * GIB))
     expect(stats.remoteUserId).toBe(12345)
   })
 
@@ -478,7 +462,7 @@ describe("IptorrentsAdapter - redirect handling", () => {
     const adapter = new IptorrentsAdapter()
     const stats = await adapter.fetchStats("https://iptorrents.com", creds, "/")
     expect(stats.username).toBe("testuser")
-    expect(stats.uploadedBytes).toBe(10_000_000_000n)
+    expect(stats.uploadedBytes).toBe(BigInt(10 * GIB))
   })
 
   it("throws session expired when 302 points to /auth/login", async () => {

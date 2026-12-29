@@ -1,13 +1,12 @@
 // src/lib/tracker-platforms/adapters/iptorrents.ts
 //
-// Functions: parseIptCredentials, tryParseBytes, valueAfterLabel, parseUpStatCards,
+// Functions: parseIptCredentials, valueAfterLabel, parseTransferCards,
 //            profileDate, parseIptProfile, missingProfileLink, profileMismatch,
 //            fetchHtml, IptorrentsAdapter
 
 import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser"
 import { computeBufferBytes, computeRatio } from "@/lib/data-transforms"
 import { log } from "@/lib/logger"
-import { parseBytes } from "@/lib/parser"
 import { validateCookieHeader } from "@/lib/tracker-credentials/cookie-header"
 import type { DebugApiCall, FetchOptions, TrackerAdapter, TrackerStats } from "../contract"
 import { parseCredentialJson } from "../helpers/cookie-credentials"
@@ -18,6 +17,7 @@ import {
   isCloudflareChallenge,
   normalizeWhitespace,
   tryParseCount,
+  tryParseSiteBytes,
 } from "../helpers/html-parse"
 
 // ---------------------------------------------------------------------------
@@ -49,19 +49,6 @@ export function parseIptCredentials(apiToken: string): IptCredentials {
 // HTML parsing helpers
 // ---------------------------------------------------------------------------
 
-/**
- * parseBytes for optional/best-effort fields: returns undefined rather than
- * throwing when a DOM variant yields something unparseable, so a single odd
- * value can't abort the whole profile parse.
- */
-function tryParseBytes(value: string): bigint | undefined {
-  try {
-    return parseBytes(value)
-  } catch {
-    return undefined
-  }
-}
-
 /** Extracts the value text of a tTipWrap item once its `.tTip` label text is stripped. */
 function valueAfterLabel(wrap: ParsedElement, label: string): string {
   const fullText = wrap.textContent ?? ""
@@ -69,47 +56,30 @@ function valueAfterLabel(wrap: ParsedElement, label: string): string {
 }
 
 /**
- * Fallback for the profile page's `.up-stat` cards (value in `.up-stat-value`,
- * label in `.up-stat-label`), which describe the profile's owner. The Ratio
- * card is deliberately ignored, ratio is derived from the byte totals below.
+ * The profile's Uploaded and Downloaded cards, which print the exact byte count
+ * under the rounded figure. They describe the profile's owner.
  */
-function parseUpStatCards(doc: ParsedElement): {
+function parseTransferCards(doc: ParsedElement): {
   uploadedBytes?: bigint
   downloadedBytes?: bigint
-  seedbonus?: number
 } {
-  const result: {
-    uploadedBytes?: bigint
-    downloadedBytes?: bigint
-    seedbonus?: number
-  } = {}
-
-  for (const card of doc.querySelectorAll(".up-stat")) {
-    const label = card.querySelector(".up-stat-label")?.textContent?.trim() ?? ""
-    const value = card.querySelector(".up-stat-value")?.textContent?.trim() ?? ""
-    if (!label || !value) continue
-
-    if (/uploaded/i.test(label)) {
-      result.uploadedBytes = tryParseBytes(value) ?? result.uploadedBytes
-    } else if (/downloaded/i.test(label)) {
-      result.downloadedBytes = tryParseBytes(value) ?? result.downloadedBytes
-    } else if (/balance/i.test(label)) {
-      result.seedbonus = tryParseCount(value) ?? result.seedbonus
+  const read = (label: string): bigint | undefined => {
+    for (const card of doc.querySelectorAll(".upf-stat")) {
+      const text = (part: string) =>
+        normalizeWhitespace(card.querySelector(`.ipx-stat__${part}`)?.textContent ?? "")
+      if (text("label") !== label) continue
+      return tryParseSiteBytes(text("sub")) ?? tryParseSiteBytes(text("value"))
     }
+    return undefined
   }
-
-  return result
+  return { uploadedBytes: read("Uploaded"), downloadedBytes: read("Downloaded") }
 }
 
-/** A profile field's date, such as "2024-05-06 07:08:09 (2 years ago)", as "2024-05-06". */
+/** The profile header's "Joined" or "Last seen" date, as "2024-05-06". */
 function profileDate(doc: ParsedElement, label: string): string | undefined {
-  for (const field of doc.querySelectorAll(".up-field")) {
-    if (normalizeWhitespace(field.querySelector(".up-field-label")?.textContent ?? "") !== label) {
-      continue
-    }
-    return datePrefix(
-      normalizeWhitespace(field.querySelector(".up-field-value")?.textContent ?? "")
-    )
+  for (const field of doc.querySelectorAll(".upf-meta > span")) {
+    if (!normalizeWhitespace(field.textContent ?? "").startsWith(label)) continue
+    return datePrefix(field.querySelector("time")?.getAttribute("datetime") ?? "")
   }
   return undefined
 }
@@ -171,11 +141,12 @@ export function parseIptProfile(html: string, hostname: string, profileId?: numb
     const value = valueAfterLabel(wrap, label)
 
     if (label === "Uploaded") {
-      uploadedBytes = tryParseBytes(value) ?? uploadedBytes
+      uploadedBytes = tryParseSiteBytes(value) ?? uploadedBytes
     } else if (label === "Downloaded") {
-      downloadedBytes = tryParseBytes(value) ?? downloadedBytes
-    } else if (label === "Active Torrents") {
-      const nums = value.match(/\d+/g)
+      downloadedBytes = tryParseSiteBytes(value) ?? downloadedBytes
+    } else if (label.startsWith("Active Torrents")) {
+      // The tooltip carries the counts too: "Active Torrents: 38 seeding, 0 leeching".
+      const nums = value.replace(/,/g, "").match(/\d+/g)
       if (nums && nums.length >= 2) {
         seedingCount = parseInt(nums[0], 10)
         leechingCount = parseInt(nums[1], 10)
@@ -185,11 +156,11 @@ export function parseIptProfile(html: string, hostname: string, profileId?: numb
     }
   }
 
-  if (uploadedBytes === undefined && downloadedBytes === undefined && ownProfile) {
-    const fallback = parseUpStatCards(doc)
-    if (fallback.uploadedBytes !== undefined) uploadedBytes = fallback.uploadedBytes
-    if (fallback.downloadedBytes !== undefined) downloadedBytes = fallback.downloadedBytes
-    if (fallback.seedbonus !== undefined) seedbonus = fallback.seedbonus
+  // The stats bar rounds to one decimal, so the profile's exact counts win.
+  if (ownProfile) {
+    const exact = parseTransferCards(doc)
+    uploadedBytes = exact.uploadedBytes ?? uploadedBytes
+    downloadedBytes = exact.downloadedBytes ?? downloadedBytes
   }
 
   // Neither layout yielded a byte total, so this is a page shape the parser
@@ -211,7 +182,7 @@ export function parseIptProfile(html: string, hostname: string, profileId?: numb
   }
 
   const badge = ownProfile
-    ? normalizeWhitespace(doc.querySelector("span.up-class-badge")?.textContent ?? "")
+    ? normalizeWhitespace(doc.querySelector(".upf-class")?.textContent ?? "")
     : ""
   // The header's VIP flag stands in when there is no badge to read.
   const vipEl = doc.querySelector(".hdr-vip")
@@ -232,8 +203,8 @@ export function parseIptProfile(html: string, hostname: string, profileId?: numb
     requiredRatio: null,
     warned: null,
     freeleechTokens: null,
-    joinedDate: ownProfile ? profileDate(doc, "Join Date") : undefined,
-    lastAccessDate: ownProfile ? profileDate(doc, "Last Seen") : undefined,
+    joinedDate: ownProfile ? profileDate(doc, "Joined") : undefined,
+    lastAccessDate: ownProfile ? profileDate(doc, "Last seen") : undefined,
     // Returned so the scheduler persists it and later polls skip the homepage.
     remoteUserId: ownId,
   }
