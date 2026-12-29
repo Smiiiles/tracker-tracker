@@ -27,7 +27,7 @@ import {
 import { StatusDot } from "@/components/ui/StatusDot"
 import { Tooltip } from "@/components/ui/Tooltip"
 import { platformTypeLabel } from "@/data/platform-types"
-import type { TrackerRegistryEntry } from "@/data/tracker-registry"
+import { type TrackerRegistryEntry, trackerHomeUrl } from "@/data/tracker-registry"
 import type { RankGoalSummary } from "@/lib/rank-summary"
 import {
   getHealthBadgeVariant,
@@ -174,7 +174,7 @@ export function TrackerDetailHeader({
             {tracker.linked && (
               <Tooltip content={`Open ${tracker.name}`}>
                 <a
-                  href={tracker.baseUrl}
+                  href={trackerHomeUrl(tracker)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex h-6 w-6 shrink-0 items-center justify-center text-muted transition-colors duration-150 hover:text-accent"

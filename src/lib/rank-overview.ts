@@ -207,7 +207,7 @@ function toCondition(
 }
 
 function siteUrlFor(tracker: TrackerSummary, entry: TrackerRegistryEntry | undefined): string {
-  const raw = entry?.url || tracker.baseUrl
+  const raw = entry?.homeUrl || entry?.url || tracker.baseUrl
   return raw.startsWith("http://") || raw.startsWith("https://") ? raw : `https://${raw}`
 }
 

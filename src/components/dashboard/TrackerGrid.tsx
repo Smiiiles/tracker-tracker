@@ -12,7 +12,7 @@ import { DeadlineRing } from "@/components/ui/DeadlineRing"
 import { EyeIcon, UserIcon } from "@/components/ui/Icons"
 import { RequirementBarTrack } from "@/components/ui/RequirementBarTrack"
 import { Tooltip } from "@/components/ui/Tooltip"
-import { registryEntryFor } from "@/data/tracker-registry"
+import { registryEntryFor, trackerHomeUrl } from "@/data/tracker-registry"
 import {
   formatAccountAge,
   formatBytesFromString,
@@ -711,7 +711,9 @@ function TrackerCard({
         >
           <a
             href={
-              tracker.baseUrl.startsWith("http") ? tracker.baseUrl : `https://${tracker.baseUrl}`
+              tracker.baseUrl.startsWith("http")
+                ? trackerHomeUrl(tracker)
+                : `https://${tracker.baseUrl}`
             }
             target="_blank"
             rel="noopener noreferrer"

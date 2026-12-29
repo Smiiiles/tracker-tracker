@@ -5,7 +5,7 @@
 import { ExternalLinkIcon } from "@/components/ui/Icons"
 import { SectionToggle } from "@/components/ui/SectionToggle"
 import { StatCard } from "@/components/ui/StatCard"
-import { registryEntryFor } from "@/data/tracker-registry"
+import { registryEntryFor, trackerHomeUrl } from "@/data/tracker-registry"
 import { calendarDayNumber, isSafeWhileSeeding } from "@/lib/login-deadline"
 import type { TrackerSummary } from "@/types/api"
 
@@ -67,7 +67,7 @@ export function LoginTimers({ trackers, expanded, onToggleExpanded }: LoginTimer
           {entries.map(({ tracker, loginIntervalDays, lastAccessAt, safeWhileSeeding }) => (
             <a
               key={tracker.id}
-              href={tracker.baseUrl}
+              href={trackerHomeUrl(tracker)}
               target="_blank"
               rel="noopener noreferrer"
               className="group relative block"
