@@ -7,6 +7,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/Button"
 import { ChevronToggle } from "@/components/ui/ChevronToggle"
 import { CheckIcon, PauseIcon, XIcon } from "@/components/ui/Icons"
+import { isInfiniteRatio } from "@/lib/data-transforms"
 import { formatBytesFromString, formatDateTime, formatRatioDisplay } from "@/lib/formatters"
 import type { Snapshot } from "@/types/api"
 
@@ -28,7 +29,7 @@ interface PollLogProps {
  * so a real "unmeasured" snapshot still shows as unmeasured.
  */
 function snapshotRatio(snap: Snapshot): number | null {
-  return BigInt(snap.downloadedBytes) === 0n && BigInt(snap.uploadedBytes) > 0n
+  return isInfiniteRatio(BigInt(snap.uploadedBytes), BigInt(snap.downloadedBytes))
     ? Number.POSITIVE_INFINITY
     : snap.ratio
 }

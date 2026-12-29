@@ -107,8 +107,8 @@ describe("parseAvistazProfile", () => {
     expect(stats.uploadedBytes).toBe(parseBytes("97.30 GiB")) // AvistaZ's 97.30 GB
     expect(stats.downloadedBytes).toBe(parseBytes("1.00 KiB")) // AvistaZ's 1.00 KB
     expect(stats.uploadedBytes).toBe(104_475_079_475n)
-    // Derived from the byte totals, not the ratio bar's capped "999999.99"
-    expect(stats.ratio).toBeCloseTo(Number(parseBytes("97.30 GiB")) / 1024)
+    // 1 KB down counts as nothing downloaded; the site caps this at "999999.99"
+    expect(stats.ratio).toBe(Infinity)
     expect(stats.seedingCount).toBe(2)
     expect(stats.leechingCount).toBe(0)
     expect(stats.seedbonus).toBe(285.8)
