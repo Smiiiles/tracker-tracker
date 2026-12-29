@@ -28,7 +28,7 @@ import { StatusDot } from "@/components/ui/StatusDot"
 import { Tooltip } from "@/components/ui/Tooltip"
 import { platformTypeLabel } from "@/data/platform-types"
 import { type TrackerRegistryEntry, trackerHomeUrl } from "@/data/tracker-registry"
-import type { RankGoalSummary } from "@/lib/rank-summary"
+import { type RankGoalSummary, rankLadderStateLabel } from "@/lib/rank-summary"
 import {
   getHealthBadgeVariant,
   getHealthDescription,
@@ -101,7 +101,11 @@ function RankTargetSummary({
           Distance
         </span>
         <p className="mt-0.5 break-words font-mono text-xs text-secondary">
-          {remaining ?? summary?.nextRankRequirements ?? "Choose a target below"}
+          {remaining ??
+            summary?.nextRankRequirements ??
+            (summary && summary.ladderState !== "next"
+              ? rankLadderStateLabel(summary.ladderState)
+              : "Choose a target below")}
         </p>
       </div>
     </section>

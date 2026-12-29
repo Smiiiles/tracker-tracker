@@ -83,6 +83,39 @@ describe("buildRankGoalSummaries", () => {
     })
   })
 
+  it("claims no met checks for a next class without published requirements", () => {
+    const [summary] = buildRankGoalSummaries(
+      [
+        tracker({
+          registrySlug: "seedcore",
+          latestStats: { ...tracker().latestStats!, group: "Leech" },
+        }),
+      ],
+      {},
+      NOW
+    )
+    expect(summary.automaticNextRank).toBe("User")
+    expect(summary.totalChecks).toBe(0)
+    expect(summary.distanceText).toBeNull()
+    expect(summary.nextRankRequirements).toBeTruthy()
+  })
+
+  it("names AnimeZ's Member as the highest automatic class", () => {
+    const [summary] = buildRankGoalSummaries(
+      [
+        tracker({
+          registrySlug: "animez",
+          latestStats: { ...tracker().latestStats!, group: "Member" },
+        }),
+      ],
+      {},
+      NOW
+    )
+    expect(summary.ladderState).toBe("top")
+    expect(summary.automaticNextRank).toBeNull()
+    expect(summary.distanceText).toBeNull()
+  })
+
   it("keeps stale observations unknown rather than treating them as met", () => {
     const summaries = buildRankGoalSummaries(
       [tracker({ lastPolledAt: "2026-10-20T10:00:00.000Z" })],

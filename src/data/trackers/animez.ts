@@ -33,13 +33,16 @@ export const animez: TrackerRegistryEntry = {
   // ── Community ───────────────────────────────────────────────────────
   rankProgression: "automatic",
   rankRequirementsSource: {
-    url: null,
-    title: "AvistaZ network user classes",
-    accessedAt: "2026-11-20",
-    sourceLastModified: null,
+    url: "https://animez.to/rules/user-ranks",
+    title: "AnimeZ user ranks",
+    accessedAt: "2026-12-29",
+    sourceLastModified: "2026-03-15",
     verification: "published",
-    note: "AvistaZ network rule, same as AvistaZ: Member needs 5 GB upload, ratio 1.0 and 7 days. GB is read as GiB so progress is never overstated.",
+    note: "Member needs 5 GB upload, ratio 1.0 and 7 days. GB is read as GiB so progress is never overstated. Member is the highest class that can be earned.",
   },
+  rankUnresolved: [
+    "Power User is listed without requirements, and its automatic promotion isn't live yet.",
+  ],
   userClasses: [
     {
       name: "Banned",
@@ -54,7 +57,7 @@ export const animez: TrackerRegistryEntry = {
     },
     {
       name: "Newbie",
-      requirements: "New user. 5 downloads/day, torrents 7+ days old only",
+      requirements: "New user. 5 downloads/day, torrents 7+ days old only. No uploads or RSS",
     },
     {
       name: "Member",
@@ -95,11 +98,14 @@ export const animez: TrackerRegistryEntry = {
     },
     {
       name: "Power User",
-      requirements: "Strong upload history and consistent ratio. 50 downloads/day",
+      // Listed on the site, but promotion isn't live and no thresholds are published.
+      requirements:
+        "Not earnable yet, no requirements published. Strong upload history and consistently good ratio. 50 downloads/day",
+      outsideLadder: "above",
     },
     {
-      name: "V.I.P.",
-      requirements: "Donor, staff-promoted, or distinguished. 100 downloads/day",
+      name: "VIP",
+      requirements: "Distinguished member, donor or retired staff. 100 downloads/day",
       outsideLadder: "above",
     },
     {
@@ -108,6 +114,15 @@ export const animez: TrackerRegistryEntry = {
         "Staff-promoted for quality and quantity of uploads. API and tag creation access",
       outsideLadder: "above",
     },
+    {
+      name: "Editor",
+      requirements: "Staff-promoted. Can create and edit anime database entries",
+      outsideLadder: "above",
+    },
+    { name: "Staff", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Moderator", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Administrator", requirements: "Granted or staff class", outsideLadder: "above" },
+    { name: "Super Admin", requirements: "Granted or staff class", outsideLadder: "above" },
   ],
   releaseGroups: [],
   bannedGroups: [],
@@ -137,7 +152,7 @@ export const animez: TrackerRegistryEntry = {
       "- **Under 50 GB:** 72 hours + 2 hours per GB downloaded.",
       "- **50 GB and over:** Complex logarithmic formula (larger torrents = diminishing time increase).",
       "- **Alternatively:** Seed until you reach 0.9 ratio on that torrent.",
-      "- **Partial downloads (10%+ downloaded):** Must seed back 90% of what you downloaded, or seed for 60 days.",
+      "- **Partial downloads (10%+ downloaded):** Seed for the required time, based on the amount downloaded, or seed back 90% of it.",
       "- **Under 10% downloaded:** No H&R penalty. You can delete it.",
       "- H&R can be cleared with **bonus points** at 10 BP per hour of seeding time owed.",
       "- Re-downloaded torrents must be seeded again.",
@@ -145,13 +160,17 @@ export const animez: TrackerRegistryEntry = {
       "## User Ranks",
       "- **Newbie:** New user. 5 downloads/day, 1 week old+ only. No uploads, no RSS.",
       "- **Member:** 5 GB upload + ratio >= 1.0 + 7 days. 50 downloads/day. Can upload and use RSS.",
-      "- **V.I.P.:** Donor/distinguished. 100 downloads/day.",
-      "- **Uploader:** Staff promoted. 200 downloads/day.",
+      "- **Power User:** Listed on the site, but not earnable yet. No requirements published. 50 downloads/day.",
+      "- **VIP:** Distinguished member, donor or retired staff. 100 downloads/day.",
+      "- **Uploader:** Staff promoted. Upload API and tag creation access.",
+      "- **Editor:** Staff promoted. Can create and edit anime database entries.",
       "- **Leech:** Ratio below 1.0. 1 download per 7 days, 1 week old+ only.",
       "",
       "## Allowed Clients",
-      "- qBittorrent (preferred), Deluge, Transmission, rTorrent, uTorrent (2.2.1 or latest only).",
-      "- No mobile clients. No cloud-based clients. No Azureus/BiglyBT.",
+      "- qBittorrent (preferred), Deluge, Transmission (not 4.0.6), Tixati, rTorrent, KTorrent.",
+      "- Still allowed: BitTorrent Classic, BitTorrentMac 7, uTorrent 1.8 and 2.x, uTorrentMac 1.x.",
+      "- Banned: qBittorrent Enhanced, uTorrent 3+, BiglyBT, BitTornado, Free Download Manager 6, Halite, PicoTorrent.",
+      "- No mobile clients. No cloud-based clients.",
       "- qBittorrent: disable Anonymous Mode. Consider disabling Torrent Queuing for proper bonus points.",
     ],
   },

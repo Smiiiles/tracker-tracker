@@ -314,6 +314,13 @@ describe("P35 structured rank requirements", () => {
     )
   })
 
+  it("AnimeZ: Member is the highest earnable class while Power User has no requirements", () => {
+    const entry = getTrackerBySlug("animez")
+    const earned = entry?.userClasses.filter((c) => !c.outsideLadder).map((c) => c.name)
+    expect(earned).toEqual(["Newbie", "Member"])
+    expect(entry?.userClasses.find((c) => c.name === "Power User")?.outsideLadder).toBe("above")
+  })
+
   it("DigitalCore: Sentinel meets its numeric thresholds and Viceroy needs more age", () => {
     const sentinel = evaluate("digitalcore", "Sentinel", {
       accountAgeDays: 14,

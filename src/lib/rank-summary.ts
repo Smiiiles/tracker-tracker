@@ -154,7 +154,8 @@ function shortMetricLabel(bar: RankSummaryBar): string {
 }
 
 function distanceTextFor(target: string | null, bars: RankSummaryBar[]): string | null {
-  if (!target) return null
+  // No numeric checks means nothing was measured, not that everything is met.
+  if (!target || bars.length === 0) return null
   const remaining = bars.filter((bar) => bar.status !== "met").slice(0, 3)
   if (remaining.length === 0) return `${target}: all tracked checks met`
   const parts = remaining.map((bar) => {

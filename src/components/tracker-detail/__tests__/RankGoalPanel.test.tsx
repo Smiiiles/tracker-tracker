@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { RankGoalPanel } from "@/components/tracker-detail/RankGoalPanel"
 import { dreadvault } from "@/data/trackers/dreadvault"
+import { seedcore } from "@/data/trackers/seedcore"
 import { torrentleech } from "@/data/trackers/torrentleech"
 import type { PlatformMeta, TrackerLatestStats } from "@/types/api"
 
@@ -248,6 +249,26 @@ describe("RankGoalPanel", () => {
       "/api/settings",
       expect.objectContaining({ method: "PATCH" })
     )
+  })
+
+  it("doesn't offer a next class without requirements as a target", async () => {
+    render(
+      <RankGoalPanel
+        trackerId={1}
+        trackerName="SeedCore"
+        registrySlug="seedcore"
+        userClasses={seedcore.userClasses}
+        currentRank="Leech"
+        stats={stats}
+        joinedAt={JOINED_AT}
+        lastPolledAt={RECENT_POLL}
+        accentColor="#2ecc71"
+        platformType="unit3d"
+        platformMeta={null}
+      />
+    )
+    await waitFor(() => expect(screen.getByLabelText("Target rank")).toBeEnabled())
+    expect(screen.queryByRole("button", { name: /as target$/ })).not.toBeInTheDocument()
   })
 
   it("saves a selected target and preserves another tracker goal", async () => {

@@ -5,7 +5,7 @@
 // pauses it. Settings, which holds archive and delete, stays, and so does the
 // credential vault.
 
-import { render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import { TrackerDetailHeader } from "@/components/tracker-detail/TrackerDetailHeader"
@@ -256,5 +256,14 @@ describe("TrackerDetailHeader actions", () => {
     expect(within(block).getByText("Power User")).toBeInTheDocument()
     expect(within(block).getByText("Super User")).toBeInTheDocument()
     expect(within(block).getByText("ratio above 2.00")).toBeInTheDocument()
+
+    cleanup()
+    renderActionsHeader(vi.fn(), {
+      ...summary,
+      targetRank: null,
+      ladderState: "top",
+      distanceText: null,
+    })
+    expect(screen.getByText("Highest automatic class reached")).toBeInTheDocument()
   })
 })

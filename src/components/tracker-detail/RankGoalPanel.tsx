@@ -370,7 +370,9 @@ export function RankGoalPanel({
   )
   const goal = target ? pilot?.goals[target] : undefined
   const result = goal && now ? evaluateRequirementGroup(goal, goalInput) : null
-  const suggestion = !target && now ? evaluateRankGoal(goalInput).nextRank : null
+  const nextRank = !target && now ? evaluateRankGoal(goalInput).nextRank : null
+  // A class without checks can't be a target, it would read "0 of 0 met".
+  const suggestion = nextRank && targetOptions.includes(nextRank) ? nextRank : null
   const conditions = groupConditions(result)
   const upload = goal ? findUploadCondition(goal) : null
   const uploadUnresolved = upload?.verification === "unresolved"
@@ -529,7 +531,7 @@ export function RankGoalPanel({
         <div className="mt-3 flex flex-col gap-2">
           {targetInvalid && savedTarget && (
             <p className="font-mono text-4xs text-warn">
-              Your saved target "{savedTarget}" is no longer in this tracker's classes. Clear it or
+              Your saved target "{savedTarget}" has no requirements that can be tracked. Clear it or
               choose another.
             </p>
           )}
