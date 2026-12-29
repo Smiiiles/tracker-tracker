@@ -64,6 +64,20 @@ describe("UNIT3D profile layouts", () => {
     })
   })
 
+  it("sums seedpool's client list when no row carries the seed size", () => {
+    // Shape from the live page on 2026-12-29, values invented.
+    const clients = (sizes: string[]) =>
+      `<table class="data-table"><thead><tr><th>Client</th><th>IP</th><th>Peers</th><th>Size</th></tr></thead>
+      <tbody>${sizes.map((size) => `<tr><td>qBittorrent/5.3.0</td><td>192.0.2.1</td><td><a>38</a></td><td> ${size} </td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="4">Unknown client?</td></tr></tfoot></table>`
+    const read = (html: string) => parseUnit3dProfilePage(html, NOW).seedSizeBytes
+
+    expect(read(clients(["1 TiB", "512 GiB"]))).toBe(1.5 * TiB)
+    expect(read(clients(["1 TiB", "?"]))).toBeUndefined()
+    expect(read(clients([]))).toBeUndefined()
+    expect(read(`<dl><dt>Seed Size</dt><dd>900 GiB</dd></dl>${clients(["1 TiB"])}`)).toBe(900 * GiB)
+  })
+
   it("reads Yu-Scene's weighted average seedtime, upload count and Last login", () => {
     expect(parseUnit3dProfilePage(fixture("yuscene-profile.html"), NOW)).toMatchObject({
       seedSizeBytes: 2.5 * TiB,

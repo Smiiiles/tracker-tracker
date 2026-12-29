@@ -344,11 +344,38 @@ function registrationDate(doc: HtmlDocument): string | undefined {
   return raw?.match(/^(\d{4}-\d{2}-\d{2})(?:[ T]|$)/)?.[1]
 }
 
+/**
+ * seedpool prints no seed size row. The profile's client list does carry the
+ * size each client is on, so their sum stands in.
+ */
+function clientListSize(doc: HtmlDocument): number | undefined {
+  for (const table of doc.querySelectorAll("table")) {
+    const headers = table
+      .querySelectorAll("thead th")
+      .map((cell) => normalizeWhitespace(cell.textContent).toLowerCase())
+    const column = headers.indexOf("size")
+    if (column < 0 || !headers.includes("client") || !headers.includes("peers")) continue
+    const sizes = table
+      .querySelectorAll("tbody tr")
+      .map((row) =>
+        parseSafeBytes(normalizeWhitespace(row.querySelectorAll("td")[column]?.textContent ?? ""))
+      )
+    // One unreadable row would understate the total, so it stays unknown.
+    if (sizes.length === 0 || sizes.includes(undefined)) return undefined
+    return sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
+  }
+  return undefined
+}
+
 export function parseUnit3dProfilePage(html: string, now: Date = new Date()): ProfileReadValues {
   const doc = parseHtml(html)
   const values = valuesFromLabels(collectLabelValues(doc), false, now)
   const joinedAt = registrationDate(doc)
   if (joinedAt) values.joinedAt = joinedAt
+  if (values.seedSizeBytes === undefined) {
+    const size = clientListSize(doc)
+    if (size !== undefined) values.seedSizeBytes = size
+  }
   return values
 }
 
